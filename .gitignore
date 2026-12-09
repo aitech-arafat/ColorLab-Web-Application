@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+*.log
+backend/storage/private/
+backend/storage/uploads/
+backend/storage/logs/
+.DS_Store
