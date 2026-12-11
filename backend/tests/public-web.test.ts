@@ -6,7 +6,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import { AuthProvider } from '../../frontend/src/app/AuthContext.js';
+import { CartProvider } from '../../frontend/src/app/CartContext.js';
 import { LanguageProvider } from '../../frontend/src/app/LanguageContext.js';
 import { BRAND_LOGO_STATUS } from '../../frontend/src/components/BrandLogo.js';
 import { ErrorBoundary } from '../../frontend/src/components/ErrorBoundary.js';
@@ -36,9 +38,13 @@ function renderWithShell(element: React.ReactElement, initialEntry = '/', langua
           AuthProvider,
           null,
           React.createElement(
-            MemoryRouter,
-            { initialEntries: [initialEntry] },
-            React.createElement(PublicLayout, null, element),
+            CartProvider,
+            null,
+            React.createElement(
+              MemoryRouter,
+              { initialEntries: [initialEntry] },
+              React.createElement(PublicLayout, null, element),
+            ),
           ),
         ),
       ),
@@ -162,25 +168,31 @@ describe('ColorLab Printers — Phase 04 & 04.1 Public Storefront & Responsive R
   });
 
   it('serves read-only public catalog APIs safely when database is unconfigured', async () => {
-    const app = await createApp();
+    const prevHost = env.DB_HOST;
+    env.DB_HOST = '';
+    try {
+      const app = await createApp();
 
-    const catsRes = await request(app).get('/api/v1/public/categories');
-    expect(catsRes.status).toBe(200);
-    expect(catsRes.body.success).toBe(true);
-    expect(catsRes.body.data.catalogReady).toBe(false);
-    expect(catsRes.body.data.items).toEqual([]);
+      const catsRes = await request(app).get('/api/v1/public/categories');
+      expect(catsRes.status).toBe(200);
+      expect(catsRes.body.success).toBe(true);
+      expect(catsRes.body.data.catalogReady).toBe(false);
+      expect(catsRes.body.data.items).toEqual([]);
 
-    const prodsRes = await request(app).get('/api/v1/public/products?page=1&limit=12&lang=bn');
-    expect(prodsRes.status).toBe(200);
-    expect(prodsRes.body.success).toBe(true);
-    expect(prodsRes.body.data.catalogReady).toBe(false);
-    expect(prodsRes.body.data.items).toEqual([]);
+      const prodsRes = await request(app).get('/api/v1/public/products?page=1&limit=12&lang=bn');
+      expect(prodsRes.status).toBe(200);
+      expect(prodsRes.body.success).toBe(true);
+      expect(prodsRes.body.data.catalogReady).toBe(false);
+      expect(prodsRes.body.data.items).toEqual([]);
 
-    const detailRes = await request(app).get('/api/v1/public/products/business-card');
-    expect(detailRes.status).toBe(200);
-    expect(detailRes.body.success).toBe(true);
-    expect(detailRes.body.data.catalogReady).toBe(false);
-    expect(detailRes.body.data.product).toBeNull();
+      const detailRes = await request(app).get('/api/v1/public/products/business-card');
+      expect(detailRes.status).toBe(200);
+      expect(detailRes.body.success).toBe(true);
+      expect(detailRes.body.data.catalogReady).toBe(false);
+      expect(detailRes.body.data.product).toBeNull();
+    } finally {
+      env.DB_HOST = prevHost;
+    }
   });
 
   it('rejects malformed public catalog query params and slugs with 400 VALIDATION_ERROR', async () => {

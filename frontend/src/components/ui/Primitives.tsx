@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Database, Info, PackageSearch, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Database, Info, PackageSearch, X } from 'lucide-react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -65,29 +65,41 @@ export function StateNotice({
   message,
   action,
 }: {
-  tone?: 'info' | 'empty' | 'error' | 'database';
+  tone?: 'info' | 'empty' | 'error' | 'database' | 'success' | 'warning';
   title: string;
-  message: string;
+  message?: string;
   action?: React.ReactNode;
 }) {
   const Icon =
     tone === 'error'
       ? AlertCircle
-      : tone === 'empty'
-        ? PackageSearch
-        : tone === 'database'
-          ? Database
-          : Info;
+      : tone === 'success'
+        ? CheckCircle2
+        : tone === 'warning'
+          ? AlertTriangle
+          : tone === 'empty'
+            ? PackageSearch
+            : tone === 'database'
+              ? Database
+              : Info;
 
   const toneClasses =
     tone === 'error'
       ? 'border-red-200 bg-red-50/70 text-red-900'
-      : 'border-slate-200 bg-white text-[#142B4A]';
+      : tone === 'success'
+        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+        : tone === 'warning'
+          ? 'border-amber-200 bg-amber-50/70 text-amber-900'
+          : 'border-slate-200 bg-white text-[#142B4A]';
 
   const iconClasses =
     tone === 'error'
       ? 'bg-red-100 text-red-700'
-      : 'bg-[#FFF4E8] text-[#D97714]';
+      : tone === 'success'
+        ? 'bg-emerald-100 text-emerald-700'
+        : tone === 'warning'
+          ? 'bg-amber-100 text-amber-700'
+          : 'bg-[#FFF4E8] text-[#D97714]';
 
   return (
     <div className={`rounded-xl border p-6 sm:p-8 flex flex-col sm:flex-row items-start gap-4 ${toneClasses}`}>
@@ -96,7 +108,7 @@ export function StateNotice({
       </div>
       <div className="flex-1 space-y-1.5">
         <h3 className="font-bold text-base">{title}</h3>
-        <p className="text-sm text-slate-600 leading-relaxed">{message}</p>
+        {message && <p className="text-sm text-slate-600 leading-relaxed">{message}</p>}
         {action && <div className="pt-2">{action}</div>}
       </div>
     </div>

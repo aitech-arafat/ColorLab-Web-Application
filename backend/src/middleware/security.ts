@@ -86,3 +86,16 @@ export function createRateLimiter(options: {
     next();
   };
 }
+
+export function getRequestMeta(req: Request): { ipAddress: string; userAgent: string } {
+  const forwarded = req.headers['x-forwarded-for'];
+  const firstForwarded = Array.isArray(forwarded)
+    ? forwarded[0]
+    : typeof forwarded === 'string'
+      ? forwarded.split(',')[0]?.trim()
+      : undefined;
+  return {
+    ipAddress: firstForwarded || req.ip || req.socket.remoteAddress || '0.0.0.0',
+    userAgent: req.get('user-agent') || 'unknown',
+  };
+}

@@ -107,7 +107,7 @@ export function timingSafeEqualString(a: string, b: string): boolean {
 }
 
 const SENSITIVE_KEY_PATTERN =
-  /password|passcode|secret|token|hash|authorization|cookie|smtp_pass|private_key/i;
+  /password|passcode|secret|token|hash|authorization|cookie|smtp_pass|db_pass|csrf|session_id|relative_path|storage_relative_path|absolute_path|file_path|storage_path|api_key|private_key/i;
 
 export function redactSensitiveData(value: unknown): unknown {
   if (Array.isArray(value)) {

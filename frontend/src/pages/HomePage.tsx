@@ -150,9 +150,9 @@ export function HomePage() {
                   className="w-full h-full object-cover"
                 />
               </div>
-              <div className="px-4 sm:px-5 py-3 bg-[#0F213A] border-t border-white/10 grid grid-cols-3 gap-2 sm:gap-3 text-center text-[11px] sm:text-xs font-medium text-slate-200">
+              <div className="px-4 sm:px-5 py-3 bg-[#0F213A] border-t border-white/10 flex flex-wrap items-center justify-center sm:grid sm:grid-cols-3 gap-x-4 gap-y-1.5 text-center text-[11px] sm:text-xs font-medium text-slate-200">
                 {t.hero.highlightsBar.map((item) => (
-                  <div key={item} className="truncate">
+                  <div key={item} className="leading-snug">
                     {item}
                   </div>
                 ))}

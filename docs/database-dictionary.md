@@ -1,6 +1,6 @@
 # ColorLab Printers — Database Data Dictionary
 
-This dictionary documents all **130 domain tables** defined in `backend/database/migrations/0001`–`0017` plus the **2 runner ledger tables** (`schema_migrations`, `schema_seeds`).
+This dictionary documents all **171 domain tables** defined in `backend/database/migrations/0001`–`0024` plus the **2 runner ledger tables** (`schema_migrations`, `schema_seeds`).
 
 ## Infrastructure Ledger Tables
 | Table | Purpose | Key Columns & Constraints | Module |
@@ -202,3 +202,87 @@ This dictionary documents all **130 domain tables** defined in `backend/database
 | `invoice_settings` | Invoice prefix & bilingual footer settings | `id` PK, `invoice_prefix`, `footer_note_en`, `footer_note_bn` | 18 |
 | `feature_flags` | Admin-controlled feature toggles | `id` PK, `flag_key` UK, `is_enabled`, `updated_by` FK SET NULL | 18 |
 | `system_info` | App version & schema metadata | `id` PK, `info_key` UK, `info_value` | 18 |
+
+## 0018_auth_rbac_enhancements.sql & 0019_product_category_management.sql (Modules 01, 02 & 04)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `email_change_requests` | Verified pending email change requests | `id` PK, `user_id` FK CASCADE, `new_email`, `token_hash` UK, `expires_at` | 01 |
+| `staff_invitation_tokens` | Passwordless staff setup invitations | `id` PK, `user_id` FK CASCADE, `token_hash` UK, `expires_at` | 02 |
+| `product_specification_templates` | Reusable bilingual printing specification keys | `id` PK, `spec_key` UK, `spec_group`, `label_en`, `label_bn`, `unit_id` FK SET NULL | 04 |
+| `product_option_rules` | Non-JS conditional visibility/requirement/restriction rules | `id` PK, `product_id` FK CASCADE IDX, `source_option_code`, `operator`, `target_option_code`, `rule_action` | 04 |
+| `product_material_links` | Product compatibility links to paper types, finishing options & presses | `id` PK, `product_id` FK CASCADE IDX, `paper_type_id` FK RESTRICT, `finishing_option_id` FK RESTRICT, `machine_id` FK SET NULL | 04 |
+| `product_quantity_presets` | Predefined package quantities & labels | `id` PK, `product_id` FK CASCADE, UK `(product_id, quantity_value)` | 04 |
+| `media_assets` | Persistent cPanel media registry & orphan detection | `id` PK, `storage_scope`, `relative_path` UK, `sha256_hash`, `width_px`, `height_px`, `is_orphaned`, `deleted_at` | 04 |
+
+## 0020_dynamic_pricing_engine.sql (Module 05 — Phase 06 Extensions & New Tables)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `paper_rates` *(extended)* | Historical GSM & purchasing unit sheet rates | Added `purchase_unit`, `sheets_per_ream`, `conversion_factor`, `purchase_rate` `DECIMAL(12,4)`, `supplier_id` FK SET NULL, `effective_to`, `notes`, `created_by` | 05 |
+| `printing_machines` *(extended)* | Press capabilities & technology limits | Added `printing_technology`, `min_width_inch`/`min_height_inch`, `supported_materials_json`, `min_gsm`/`max_gsm`, `supported_colors_json`, `supported_sides_json`, `minimum_run_charge`, `hourly_rate`, `capacity_per_hour`, `wastage_percent` | 05 |
+| `printing_rates` *(extended)* | 11-basis technology & scope press rates | Added `printing_technology`, `rate_basis`, `material_type`, `paper_type_id`, `min_gsm`/`max_gsm`, `min_quantity`/`max_quantity`, `category_id`, `product_id`, `rate_amount`, `setup_charge`, `effective_to`, `priority` | 05 |
+| `finishing_rates` *(extended)* | Expanded finishing bases & wastage | Expanded `charge_basis` (`per_sheet`, `per_page`, `per_side`, `per_sqm`, `fixed_setup`), added `setup_charge`, `wastage_percent`, `effective_to` | 05 |
+| `pricing_rules` *(extended)* | 16-method rule definitions & version state | Made `product_id` nullable, added `category_id` FK CASCADE, `pricing_method`, `selling_strategy`, `fixed_profit_amount`, `minimum_selling_price`, `below_cost_protection`, `rounding_mode`, `tax_rate_id`, `is_tax_exempt`, `imposition_config_json`, `conditions_json`, `components_json`, `version_status`, `effective_from/to` | 05 |
+| `pricing_rule_versions` *(extended)* | Version lifecycle audit columns | Added `version_status`, `effective_from`, `effective_to`, `published_at`, `published_by` | 05 |
+| `quantity_tiers` *(extended)* | Scoped stepped & graduated quantity brackets | Added `product_id`, `category_id`, `calculation_mode` (`single_tier`, `graduated`, `rate_replacement`), `fixed_discount_amount`, `effective_from`, `effective_to`, `is_active` | 05 |
+| `discounts` *(extended)* | Stackable & exclusive scoped discounts | Added `scope`, `customer_group_id`, `min_purchase_amount`, `max_discount_amount`, `stack_mode`, `priority` | 05 |
+| `tax_rates` *(extended)* | Scheduled inclusive/exclusive VAT rules | Added `effective_from`, `effective_to`, `calculation_order` | 05 |
+| `additional_production_costs` *(new)* | Separated non-press production & setup charges | `id` PK, `cost_code` UK, `cost_category`, `calculation_basis`, `applicability`, `amount_or_rate` `DECIMAL(12,4)`, `product_id`, `category_id`, `is_customer_visible`, `is_internal_cost`, `effective_from/to` | 05 |
+| `pricing_snapshots` *(new)* | Tamper-evident calculated pricing snapshots | `id` PK, `snapshot_uuid` UK, `product_id` FK RESTRICT, `pricing_rule_id` FK SET NULL, `pricing_method`, `quantity`, `dimensions_json`, `selected_options_json`, `rate_versions_json`, `public_breakdown_json`, `internal_cost_breakdown_json`, `unit_price`..`total_amount`, `expires_at`, `integrity_hash` | 05 |
+
+## 0021_cart_checkout_orders_quotations.sql (Modules 06 & 07 — Phase 07 Commerce Extensions & New Tables)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `carts` / `cart_items` *(extended)* | Persistent bilingual cart items & coupon snapshot | Added `cart_uuid` UK, `pricing_status`, `is_manual_quote`, `side_mode`, `is_urgent`, `include_design_service`, `spec_hash`, `spec_snapshot_json`, `pricing_snapshot_json` | 06 |
+| `coupons` *(extended)* | Scoped, stackable/exclusive promo rules | Added `scope`, `applicable_product_ids_json`, `applicable_category_ids_json`, `applicable_group_ids_json`, `per_customer_limit`, `stack_mode`, `is_archived` | 06 |
+| `coupon_redemptions` *(new)* | Transactional coupon usage audit log | `id` PK, `coupon_id` FK RESTRICT, `order_id` FK RESTRICT, `customer_id` FK SET NULL, `discount_amount`, `redeemed_at` | 06 |
+| `customer_addresses` *(extended)* | Bangladesh division/upazila & default billing/delivery | Added `division`, `upazila_thana`, `company_name`, `alternative_phone`, `delivery_instructions`, `is_default_billing`, `is_default_delivery` | 03 |
+| `checkout_idempotency_keys` *(new)* | Double-submission prevention lock | `id` PK, `idempotency_key` UK, `cart_id`, `customer_id`, `request_hash`, `order_id`, `expires_at` | 07 |
+| `advance_payment_policies` *(new)* | Configurable required advance deposit rules | `id` PK, `policy_name`, `product_id`, `category_id`, `customer_group_id`, `advance_type`, `advance_value`, `min_order_amount`, `priority` | 07 |
+| `orders` / `order_items` *(extended)* | 19-status workflow, channels, & Phase 08/10/12/13 contracts | Added `order_source`, `order_channel`, `delivery_zone_id`, `required_advance_amount`, `advance_policy_snapshot_json`, `artwork_status_contract`, `production_status_contract`, `delivery_status_contract`, `internal_cost_snapshot_json` | 07 |
+| `order_cancellation_requests` *(new)* | Customer cancellation review workflow | `id` PK, `order_id` FK RESTRICT, `requested_by`, `reason`, `status`, `reviewed_by`, `decision_note`, `refund_required` | 07 |
+| `custom_quotes` *(extended)* | Customer acceptance, conversion & versioning | Added `contact_name`, `contact_phone`, `valid_until`, `active_version_number`, `required_advance_amount`, `converted_order_id` UK | 07 |
+| `quotation_versions` *(new)* | Immutable formal quote version snapshots | `id` PK, `quote_id` FK CASCADE, `version_number`, `status_at_version`, `quote_snapshot_json`, `total_amount` | 07 |
+| `quotation_attachments` *(new)* | Private disk quotation reference uploads | `id` PK, `quote_id` FK CASCADE, `original_filename`, `relative_path`, `mime_type`, `sha256_hash` | 07 |
+
+## 0022_artwork_management_workflow.sql (Module 08 — Phase 08 Artwork Extensions & Tables)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `artwork_versions` *(new)* | Immutable proof/artwork revision snapshots | `id` PK, `design_request_id` FK CASCADE, `version_number`, `status`, `created_by` | 08 |
+| `artwork_prepress_reviews` *(new)* | 18-point commercial prepress validation records | `id` PK, `design_request_id` FK CASCADE, `order_file_id`, `result`, `checklist_json` | 08 |
+| `artwork_feedback` *(new)* | Customer & designer threaded proof feedback | `id` PK, `design_request_id` FK CASCADE, `author_user_id`, `comment` | 08 |
+| `artwork_designer_assignments` *(new)* | Auditable designer assignment history | `id` PK, `design_request_id` FK CASCADE, `designer_user_id`, `assigned_by` | 08 |
+| `artwork_temp_uploads` *(new)* | Pre-checkout temporary customer artwork staging | `id` PK, `upload_uuid` UK, `relative_path`, `expires_at` | 08 |
+| `artwork_production_packages` *(new)* | Production-ready locked artwork handoff bundles | `id` PK, `design_request_id` UK FK RESTRICT, `locked_by`, `locked_at` | 08 |
+
+## 0023_erp_dashboard_customers_crm.sql (Modules 03, 16, 17 — Phase 09 Tables)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `customers` *(extended)* | Business/CRM lifecycle, payment terms & credit guard | Added `classification_id`, `assigned_sales_executive_id`, `payment_term_type`, `credit_eligible`, `credit_status`, `credit_limit`, `linked_verified_at`, `archived_at` | 03 |
+| `customer_groups` *(extended)* | Archivable customer pricing tiers | Added `description_en`, `description_bn`, `sort_order`, `is_archived`, `archived_at` | 03 |
+| `customer_notes` *(extended)* | Categorized pinnable/archivable CRM notes | Added `note_category`, `is_pinned`, `is_archived`, `updated_by` | 03 |
+| `customer_classifications` *(new)* | 12 configurable printing customer classifications | `id` PK, `classification_key` UK, `name_en`, `name_bn`, `base_type`, `is_system` | 03 |
+| `customer_contacts` *(new)* | Multiple contact persons per business account | `id` PK, `customer_id` FK CASCADE, `full_name`, `phone`, `whatsapp_number`, `is_primary` | 03 |
+| `customer_special_pricing` *(new)* | Per-customer & per-group special pricing overrides | `id` PK, `customer_id`, `customer_group_id`, `product_id`, `category_id`, `rule_type`, `rule_value` | 03/05 |
+| `customer_inquiries` *(new)* | Leads & print inquiries (`CLP-INQ-...`) convertible to quotes | `id` PK, `inquiry_number` UK, `customer_id`, `source_channel`, `status`, `converted_quote_id` | 03 |
+| `customer_follow_ups` *(new)* | Scheduled customer follow-up tasks (`Asia/Dhaka` due dates) | `id` PK, `customer_id` FK CASCADE, `assigned_staff_id`, `follow_up_date`, `priority`, `status` | 03 |
+| `customer_communications` *(new)* | Logged phone, WhatsApp, email & walk-in interactions | `id` PK, `customer_id` FK CASCADE, `channel`, `direction`, `subject`, `communication_at` | 03 |
+| `customer_service_issues` *(new)* | Printing/delivery complaint & support tickets (`CLP-TKT-...`) | `id` PK, `issue_number` UK, `customer_id` FK CASCADE, `order_id`, `category`, `status` | 03 |
+| `customer_documents` *(new)* | Private disk POs, agreements & tax documents (SHA-256 verified) | `id` PK, `document_uuid` UK, `customer_id` FK CASCADE, `relative_path`, `sha256_hash`, `archived_at` | 03 |
+| `dashboard_preferences` *(new)* | Staff dashboard preset & widget preferences | `id` PK, `user_id` UK FK CASCADE, `default_date_preset`, `preferences_json` | 17 |
+| `report_bookmarks` *(new)* | Saved operational report filters | `id` PK, `user_id` FK CASCADE, `report_key`, `filters_json` | 17 |
+
+## 0024_production_management_workflow.sql (Modules 05 & 10 — Phase 10 Extensions & Tables)
+| Table | Purpose | Key Columns, PK, FKs, Unique & Indexes | Module |
+|---|---|---|---|
+| `printing_machines`, `production_jobs`, `job_cards`, `production_tasks`, `production_schedules`, `production_material_requirements`, `production_logs`, `quality_control_records`, `rework_records`, `wastage_records`, `production_status_history` *(extended)* | Extended Phase 02 manufacturing & machine tables for press-floor scheduling, holds, quantities, QC checklists, rework/wastage classification & immutable history | Added `machine_category`, `operating_status`, `job_number` UK, `idempotency_key`, hold & handover metadata, `active_version_number`, `qr_token`, task `depends_on_task_id`, `availability_status`, `inspection_number` UK, `rework_number` UK, `wastage_type`, `quantity_snapshot_json` | 05/10 |
+| `machine_availability_windows` *(new)* | Machine maintenance, downtime & availability intervals | `id` PK, `machine_id` FK CASCADE, `window_type`, `reason_code`, `starts_at`, `ends_at`, `status` | 10 |
+| `job_card_versions` *(new)* | Append-only job card revision snapshots | `id` PK, `job_card_id` FK CASCADE, `version_number`, `change_type`, `snapshot_json`, UK `(job_card_id, version_number)` | 10 |
+| `production_routing_templates` *(new)* | Configurable product/technology routing & QC templates | `id` PK, `template_code` UK, `category_id`, `product_id`, `printing_technology`, `operations_json`, `qc_checklist_json` | 10 |
+| `production_material_requests` *(new)* | Material reserve/issue/return requests staged for Phase 11 | `id` PK, `job_card_id` FK CASCADE, `material_requirement_id` FK CASCADE, `request_type`, `stock_movement_type_key` FK RESTRICT, `status` | 10 |
+| `quality_defects` *(new)* | Structured printing/finishing defect tracking | `id` PK, `qc_record_id` FK CASCADE, `job_card_id` FK CASCADE, `defect_category`, `severity`, `affected_quantity`, `status` | 10 |
+| `quality_inspection_evidence` *(new)* | Private disk QC photos & reports (SHA-256 + magic bytes) | `id` PK, `evidence_uuid` UK, `qc_record_id` FK CASCADE, `job_card_id` FK CASCADE, `relative_path`, `sha256_hash` | 10 |
+| `reprint_requests` *(new)* | Authorized reprint workflows & spawned replacement batches | `id` PK, `reprint_number` UK, `order_id` FK RESTRICT, `production_job_id` FK RESTRICT, `job_card_id` FK RESTRICT, `status`, `created_job_id` | 10 |
+| `production_packages` *(new)* | Carton/bundle manifests & dimensions for delivery handover | `id` PK, `job_card_id` FK RESTRICT, `package_code` UK, `package_count`, `total_packaged_quantity`, `status` | 10 |
+| `production_staff_assignments` *(new)* | Auditable press, QC & packaging role assignments | `id` PK, `job_card_id` FK CASCADE, `production_task_id`, `assignment_role`, `assigned_staff_id` | 10 |
+| `production_cost_records` *(new)* | Role-restricted quoted/planned/operational cost records | `id` PK, `job_card_id` FK CASCADE, `cost_stage`, `cost_category`, `amount` `DECIMAL(12,2)`, `valuation_status` | 10 |
+| `production_change_requests` *(new)* | Post-release controlled override & change audit log | `id` PK, `job_card_id` FK CASCADE, `change_type`, `requested_value_json`, `requires_customer_reapproval`, `status` | 10 |

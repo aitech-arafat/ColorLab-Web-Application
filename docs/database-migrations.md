@@ -1,7 +1,7 @@
 # ColorLab Printers — Versioned SQL Migrations
 
 ## Structure
-All migrations live in `backend/database/migrations/` and run sequentially in ascending numeric order (`0001` through `0017`).
+All migrations live in `backend/database/migrations/` and run sequentially in ascending numeric order (`0001` through `0022`, totaling **150 domain tables**). Migration `0022_artwork_management_workflow.sql` adds Phase 08 artwork tables (`artwork_versions`, `artwork_prepress_reviews`, `artwork_feedback`, `artwork_designer_assignments`, `artwork_temp_uploads`, `artwork_production_packages`) and extends `design_requests`, `order_files`, `artwork_revision_requests`, `artwork_approvals`, and `artwork_status_history`.
 
 ## Runner Guarantees (`backend/src/utils/migrationRunner.ts`)
 1. **No `multipleStatements: true` Needed:** `splitSqlStatements()` splits `.sql` files cleanly into individual parameterized/DDL statements on a dedicated MySQL connection.

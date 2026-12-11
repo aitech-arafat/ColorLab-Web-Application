@@ -50,11 +50,11 @@ export async function createApp(): Promise<Express> {
     const publicDir = path.resolve(process.cwd(), 'dist/public');
     if (fs.existsSync(publicDir)) {
       app.use(express.static(publicDir, { index: false }));
-      app.get('*', (_req: Request, res: Response) => {
+      app.get('/{*splat}', (_req: Request, res: Response) => {
         res.sendFile(path.join(publicDir, 'index.html'));
       });
     } else {
-      app.get('*', (_req: Request, res: Response) => {
+      app.get('/{*splat}', (_req: Request, res: Response) => {
         res.status(503).json({
           success: false,
           error: {

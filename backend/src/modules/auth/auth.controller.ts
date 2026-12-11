@@ -3,6 +3,9 @@ import { env } from '../../config/env.js';
 import { SESSION_COOKIE_NAME } from '../../middleware/auth.js';
 import { issueCsrfToken } from '../../middleware/csrf.js';
 import { getSessionCookieOptions } from '../../middleware/security.js';
+import { hashToken } from '../../utils/password.js';
+import { cartRepository } from '../cart/cart.repository.js';
+import { CART_COOKIE_NAME, cartService } from '../cart/cart.service.js';
 import { authRepository } from './auth.repository.js';
 import { authService } from './auth.service.js';
 import type { RequestMeta } from './auth.types.js';
@@ -66,6 +69,20 @@ export class AuthController {
   async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await authService.login(req.body, getRequestMeta(req));
+      const guestCartRaw = req.cookies?.[CART_COOKIE_NAME];
+      if (typeof guestCartRaw === 'string' && guestCartRaw.length >= 24) {
+        try {
+          const customer = await cartRepository.ensureCustomerForUser(result.user.id);
+          await cartService.mergeGuestCartIntoCustomerCart(
+            hashToken(guestCartRaw),
+            Number(customer.id),
+            customer.customer_group_id ? Number(customer.customer_group_id) : null,
+          );
+          res.clearCookie(CART_COOKIE_NAME, getSessionCookieOptions(req));
+        } catch {
+          // Guest cart merge failures should not block authenticated sign-in
+        }
+      }
       const maxAgeMs = env.SESSION_ABSOLUTE_TTL_HOURS * 60 * 60 * 1000;
       res.cookie(SESSION_COOKIE_NAME, result.sessionId, getSessionCookieOptions(req, maxAgeMs));
       const csrfToken = issueCsrfToken(req, res);

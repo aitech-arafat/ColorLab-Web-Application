@@ -1,11 +1,18 @@
 # ColorLab Printers — Testing Summary
 
-## Executed Checks (Phases 01, 02, 03, 04 & 04.1)
-- `npm run build` — Vite React production bundle (with optimized `.webp` photography) + Express TypeScript compilation.
+## Executed Checks (Phases 01 through 10)
+- `npm run build` — Vite React production bundle + Express TypeScript compilation (`tsc -p tsconfig.server.json`).
 - `npm run lint` — Strict TypeScript verification (`tsconfig.json` + `tsconfig.server.json`).
-- `npm test` — Vitest + Supertest suite covering `foundation.test.ts`, `database.test.ts`, `auth.test.ts`, and `public-web.test.ts` (Phase 04.1 hero copy validation, mobile header & `44px` touch target regression checks, temporary brand mark governance, 10 unbranded `.webp` asset checks, translation key parity, SEO static assets, read-only public API validation, and SSR route rendering in EN & BN).
-- `npm run db:export-sql` — Generates `deployment/sql/colorlab_printers_install.sql` directly from all 18 migrations and 5 baseline seeders.
-- Live AI Studio preview checks on port `3000` (`GET /`, `GET /api/v1/health`, `GET /api/v1/ready`, `GET /api/v1/system/overview`, `GET /api/v1/public/categories`, `GET /api/v1/public/products`).
+- `npx --yes tsx --test backend/tests/*.pure.test.ts` — Deterministic `node:test` pure-logic unit suites across 6 files (34 tests passing):
+  - `pricing.pure.test.ts`: `decimal.js` precision, conversions, imposition, 16 pricing methods, discounts/VAT, and tier overlap checks.
+  - `cart-checkout.pure.test.ts`: canonical `spec_hash`, coupon eligibility & stacking, BDT checkout totals, advance policy specificity, and BD phone/address validation.
+  - `orders-quotations.pure.test.ts`: `CLP-ORD`/`CLP-QTN` formatting, 19-status workflow transition guards, customer cancellation eligibility, Asia/Dhaka quotation expiry, magic-byte sniffing, path traversal blocking, and text sanitization.
+  - `artwork.pure.test.ts`: 6-stage artwork workflow transition guards, magic-byte & SVG XSS rejection, JPEG/PNG DPI parsing, explicit `v1.0` approval rules, and multi-item Production Release Gate evaluation.
+  - `erp-crm.pure.test.ts`: `Asia/Dhaka` date range math, CSV formula-injection neutralization & UTF-8 Bengali CSV round-trip, pure-Node XLSX parser, BD phone duplicate scoring, `PHASE_12_LEDGER_REQUIRED` credit guard, RBAC visibility scoping, and private document magic-byte / traversal security.
+  - `production.pure.test.ts`: pre-production order/artwork/advance eligibility, 10-stage transition gates & order status mapping, routing templates & sequential dependencies, `Asia/Dhaka` scheduling conflict detection & manual duration `'unavailable'` handling, `decimal.js` material imposition & Phase 11 request mapping, quantity overproduction cap, cost variance & redaction, Quality & Completion Gate, and safe QR SVG / HTML escaping / QC evidence traversal blocks.
+- `npm test` — Vitest API & integration suites across 10 files (74/74 tests passing): `foundation.test.ts`, `database.test.ts`, `auth.test.ts`, `public-web.test.ts`, `catalog.test.ts`, `pricing.test.ts`, `commerce.test.ts`, `artwork.test.ts`, `erp-crm.test.ts`, and `production.test.ts`.
+- `npm run db:export-sql` — Generates `deployment/sql/colorlab_printers_install.sql` directly from all 24 migrations (171 domain tables) and 11 baseline seeders (155 unique permissions).
+- **Headless Chromium (`playwright-cli`) Verification:** Verified rendered UI across desktop (`1440×900`) and mobile (`390×844`) viewports with zero runtime console errors.
 
-## Not Yet Run (Requires Real MySQL, SMTP & Headless Browser)
-Live MySQL integration tests (real DB registration, email verification, login lockouts, populated product catalog queries), live cPanel SMTP delivery tests, and automated headless Chromium/Playwright screenshot & bounding-box viewport checks (no browser binary installed in preview container) remain NOT RUN. See `docs/database-testing.md` and `docs/email-configuration.md`.
+## Pending Live Environment Checks
+Live external MySQL execution tests (real MySQL 8/MariaDB `InnoDB` CRUD against cPanel DB) and live cPanel SMTP delivery tests remain **NOT RUN** in this preview container (external credentials not configured).

@@ -7,4 +7,6 @@ dist/
 backend/storage/private/
 backend/storage/uploads/
 backend/storage/logs/
+storage/media/*
+!storage/media/.gitkeep
 .DS_Store

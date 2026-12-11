@@ -1,4 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
+import { ZodError } from 'zod';
 import { AppError } from '../errors/AppError.js';
 
 export function apiNotFoundHandler(req: Request, res: Response): void {
@@ -23,6 +25,39 @@ export function apiErrorHandler(
       error: {
         code: err.code,
         message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      },
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    const isSizeError = err.code === 'LIMIT_FILE_SIZE';
+    res.status(isSizeError ? 413 : 422).json({
+      success: false,
+      error: {
+        code: err.code || 'UPLOAD_ERROR',
+        message: isSizeError
+          ? 'Uploaded file exceeds the maximum permitted size.'
+          : err.code === 'LIMIT_FILE_COUNT'
+            ? 'Too many files selected in a single upload batch.'
+            : err.message || 'File upload failed.',
+      },
+    });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    const firstIssue = err.issues[0];
+    const message = firstIssue
+      ? `${firstIssue.path.length > 0 ? `${firstIssue.path.join('.')}: ` : ''}${firstIssue.message}`
+      : 'Invalid request payload.';
+    res.status(422).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message,
+        details: err.issues,
       },
     });
     return;

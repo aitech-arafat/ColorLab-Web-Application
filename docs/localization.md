@@ -8,3 +8,4 @@
 ## Currency & Regional Defaults
 - Official business currency: Bangladeshi Taka (`BDT` / `৳`), formatted via `formatBdt()` in `frontend/src/utils/formatters.ts`.
 - Verified location: `Laksam Bypass, Cumilla, Bangladesh` (`লাকসাম বাইপাস, কুমিল্লা, বাংলাদেশ`).
+- Phase 07 Cart, Checkout, Customer Orders (`order_statuses` EN/বাংলা labels), Quotations, Bangladesh addresses (8 divisions & districts), and printable HTML Order/Quotation sheets render natively in both English (`?lang=en`) and বাংলা (`?lang=bn`).

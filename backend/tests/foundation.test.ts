@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { assertAllowedIdentifier } from '../src/config/database.js';
 import { BACKEND_MODULES, SYSTEM_ROLES } from '../src/config/constants.js';
+import { env } from '../src/config/env.js';
 import { addMoney, multiplyMoney, toMoney } from '../src/utils/decimal.js';
 
 describe('ColorLab Printers — Phase 01 Foundation', () => {
@@ -31,11 +32,17 @@ describe('ColorLab Printers — Phase 01 Foundation', () => {
   });
 
   it('returns 503 on GET /api/v1/ready when MySQL is not configured', async () => {
-    const app = await createApp();
-    const res = await request(app).get('/api/v1/ready');
-    expect(res.status).toBe(503);
-    expect(res.body.ok).toBe(false);
-    expect(res.body.database).toBe('not_configured');
+    const prevHost = env.DB_HOST;
+    env.DB_HOST = '';
+    try {
+      const app = await createApp();
+      const res = await request(app).get('/api/v1/ready');
+      expect(res.status).toBe(503);
+      expect(res.body.ok).toBe(false);
+      expect(res.body.database).toBe('not_configured');
+    } finally {
+      env.DB_HOST = prevHost;
+    }
   });
 
   it('returns structured 404 JSON for unknown /api/v1 routes', async () => {

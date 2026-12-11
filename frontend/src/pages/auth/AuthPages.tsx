@@ -67,7 +67,11 @@ export function LoginPage() {
   const { setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const fromPath = (location.state as { from?: string } | null)?.from;
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
+  const fromPath =
+    (redirectParam && redirectParam.startsWith('/') ? redirectParam : null) ??
+    (location.state as { from?: string } | null)?.from;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

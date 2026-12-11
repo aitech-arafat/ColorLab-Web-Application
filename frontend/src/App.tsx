@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './app/AuthContext';
+import { CartProvider } from './app/CartContext';
 import { LanguageProvider } from './app/LanguageContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -49,6 +50,16 @@ const ServicesPage = lazy(() =>
 const RequestQuotePage = lazy(() =>
   import('./pages/public/RequestQuotePage').then((m) => ({
     default: m.RequestQuotePage,
+  })),
+);
+const CartPage = lazy(() =>
+  import('./pages/public/CartPage').then((m) => ({
+    default: m.CartPage,
+  })),
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/public/CheckoutPage').then((m) => ({
+    default: m.CheckoutPage,
   })),
 );
 const AboutPage = lazy(() =>
@@ -123,6 +134,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/admin/*"
+          element={
+            <ProtectedRoute excludeRoles={['customer']}>
+              <AdminPortalFoundationPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="*"
           element={
             <PublicLayout>
@@ -140,6 +159,8 @@ export function AppRoutes() {
                   />
                   <Route path="/how-it-works" element={<ServicesPage mode="how-it-works" />} />
                   <Route path="/request-quote" element={<RequestQuotePage />} />
+                  <Route path="/cart" element={<CartPage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} />
                   <Route path="/about" element={<AboutPage />} />
                   <Route path="/contact" element={<ContactPage />} />
                   <Route path="/faq" element={<FaqPage />} />
@@ -188,9 +209,11 @@ export function App() {
     <ErrorBoundary>
       <LanguageProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <CartProvider>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </CartProvider>
         </AuthProvider>
       </LanguageProvider>
     </ErrorBoundary>

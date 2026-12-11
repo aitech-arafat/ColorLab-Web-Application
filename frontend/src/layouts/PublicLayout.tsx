@@ -7,14 +7,18 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Minus,
   Phone,
+  Plus,
   Search,
   ShoppingBag,
+  Trash2,
   Truck,
   User,
   X,
 } from 'lucide-react';
 import { useAuth } from '../app/AuthContext';
+import { useCart } from '../app/CartContext';
 import { useLanguage } from '../app/LanguageContext';
 import { VERIFIED_BUSINESS_PROFILE } from '../config/business';
 import { CATEGORY_DIVISIONS } from '../config/categories';
@@ -24,6 +28,14 @@ import { Button, Drawer, StateNotice } from '../components/ui/Primitives';
 export function PublicLayout({ children }: { children: React.ReactNode }) {
   const { language, setLanguage, t } = useLanguage();
   const { user, logout } = useAuth();
+  const {
+    cart,
+    mutating: cartMutating,
+    drawerOpen: cartDrawerOpen,
+    setDrawerOpen: setCartDrawerOpen,
+    updateItem,
+    removeItem,
+  } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -31,7 +43,6 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
 
   const megaMenuRef = useRef<HTMLDivElement | null>(null);
@@ -318,8 +329,8 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             >
               <ShoppingBag className="w-4 h-4 text-[#F28C28] shrink-0" />
               <span className="hidden md:inline">{t.nav.cartLabel}</span>
-              <span className="tabular-nums text-xs font-bold px-1.5 py-0.5 rounded bg-slate-100 text-[#142B4A]">
-                0
+              <span className="tabular-nums text-xs font-bold px-1.5 py-0.5 rounded bg-[#FFF4E8] text-[#9A4A05]">
+                {cart.itemCount}
               </span>
             </button>
 
@@ -616,40 +627,124 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      {/* Shopping Cart Foundation Drawer */}
+      {/* Live Shopping Cart Drawer */}
       <Drawer
         open={cartDrawerOpen}
         onClose={() => setCartDrawerOpen(false)}
-        title={t.cartDrawer.title}
+        title={`${t.cartDrawer.title} (${cart.itemCount})`}
       >
-        <div className="space-y-6">
-          <StateNotice
-            tone="empty"
-            title={t.cartDrawer.emptyTitle}
-            message={t.cartDrawer.emptyMessage}
-          />
-          <StateNotice
-            tone="info"
-            title={t.common.bdtLabel}
-            message={t.cartDrawer.phaseNotice}
-          />
-          <div className="grid grid-cols-1 gap-3">
-            <Link
-              to="/products"
-              onClick={() => setCartDrawerOpen(false)}
-              className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-lg bg-[#142B4A] hover:bg-[#0F213A] text-white text-sm font-semibold transition-colors"
-            >
-              {t.cartDrawer.browseProducts}
-            </Link>
-            <Link
-              to="/request-quote"
-              onClick={() => setCartDrawerOpen(false)}
-              className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-lg bg-[#F28C28] hover:bg-[#D97714] text-white text-sm font-semibold transition-colors"
-            >
-              {t.cartDrawer.requestQuote}
-            </Link>
+        {cart.items.length === 0 ? (
+          <div className="space-y-6">
+            <StateNotice
+              tone="empty"
+              title={t.cartDrawer.emptyTitle}
+              message={t.cartDrawer.emptyMessage}
+            />
+            <div className="grid grid-cols-1 gap-3">
+              <Link
+                to="/products"
+                onClick={() => setCartDrawerOpen(false)}
+                className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-lg bg-[#142B4A] hover:bg-[#0F213A] text-white text-sm font-semibold transition-colors"
+              >
+                {t.cartDrawer.browseProducts}
+              </Link>
+              <Link
+                to="/request-quote"
+                onClick={() => setCartDrawerOpen(false)}
+                className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-lg bg-[#F28C28] hover:bg-[#D97714] text-white text-sm font-semibold transition-colors"
+              >
+                {t.cartDrawer.requestQuote}
+              </Link>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="divide-y divide-slate-100 max-h-[52vh] overflow-y-auto pr-1">
+              {cart.items.map((item) => (
+                <div key={item.id} className="py-3 space-y-2">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <Link
+                      to={`/products/${encodeURIComponent(item.productSlug)}`}
+                      onClick={() => setCartDrawerOpen(false)}
+                      className="font-bold text-[#142B4A] hover:text-[#D97714]"
+                    >
+                      {language === 'bn' ? item.productNameBn : item.productNameEn}
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={cartMutating}
+                      onClick={() => void removeItem(item.id)}
+                      aria-label="Remove item"
+                      className="text-slate-400 hover:text-red-700 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <div className="inline-flex items-center border border-slate-200 rounded">
+                      <button
+                        type="button"
+                        disabled={cartMutating || item.quantity <= 1}
+                        onClick={() => void updateItem(item.id, { quantity: Math.max(1, item.quantity - 50) })}
+                        className="px-2 py-1 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="px-2 font-semibold tabular-nums text-[#142B4A]">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={cartMutating}
+                        onClick={() => void updateItem(item.id, { quantity: item.quantity + 50 })}
+                        className="px-2 py-1 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <span className="font-bold text-[#142B4A] tabular-nums">
+                      ৳{item.lineTotal.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 space-y-1.5 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <span>{language === 'bn' ? 'সাবটোটাল' : 'Subtotal'}</span>
+                <span className="tabular-nums">৳{cart.subtotalAmount.toFixed(2)}</span>
+              </div>
+              {cart.discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-700 text-xs font-medium">
+                  <span>{language === 'bn' ? 'মোট ছাড়' : 'Discount'}</span>
+                  <span className="tabular-nums">-৳{cart.discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-extrabold text-[#142B4A] text-base pt-1">
+                <span>{language === 'bn' ? 'আনুমানিক মোট' : 'Estimated Total'}</span>
+                <span className="tabular-nums">৳{cart.totalAmount.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 pt-2">
+              <Link
+                to="/checkout"
+                onClick={() => setCartDrawerOpen(false)}
+                className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-[#F28C28] hover:bg-[#D97714] text-white text-sm font-bold"
+              >
+                {language === 'bn' ? 'চেকআউট করুন' : 'Proceed to Checkout'}
+              </Link>
+              <Link
+                to="/cart"
+                onClick={() => setCartDrawerOpen(false)}
+                className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg border border-[#142B4A] text-[#142B4A] hover:bg-[#F7F8FA] text-sm font-semibold"
+              >
+                {language === 'bn' ? 'পূর্ণ কার্ট ও কুপন দেখুন' : 'View Full Cart & Coupons'}
+              </Link>
+            </div>
+          </div>
+        )}
       </Drawer>
 
       {/* Comprehensive Commercial Footer */}

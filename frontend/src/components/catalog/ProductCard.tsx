@@ -66,12 +66,18 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
 
       <div className="px-5 pb-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
         <div className="text-xs text-slate-600 space-y-0.5 min-w-0">
-          <div className="font-semibold text-[#142B4A] tabular-nums">
-            {t.featuredSection.minQtyLabel}: {product.minimumQuantity}
+          <div className="font-bold text-[#142B4A] tabular-nums truncate">
+            {product.startingPrice?.amount && product.startingPrice.amount > 0
+              ? product.startingPrice.displayType === 'starting_from'
+                ? `${language === 'bn' ? 'শুরু' : 'From'} ৳${product.startingPrice.amount.toLocaleString()}`
+                : `৳${product.startingPrice.amount.toLocaleString()} / ${language === 'bn' ? 'পিস' : 'unit'}`
+              : modeLabel}
           </div>
-          <div className="inline-flex items-center gap-1 text-[11px] text-slate-500 truncate">
+          <div className="inline-flex items-center gap-1 text-[11px] text-slate-500 truncate tabular-nums">
             <FileCheck2 className="w-3.5 h-3.5 text-[#F28C28] shrink-0" />
-            <span className="truncate">{modeLabel}</span>
+            <span className="truncate">
+              {t.featuredSection.minQtyLabel}: {product.minimumQuantity}
+            </span>
           </div>
         </div>
 

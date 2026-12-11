@@ -17,3 +17,8 @@ Located in `backend/src/middleware/auth.ts`:
 - `super_admin` role permissions are locked (`403 PROTECTED_ROLE_IMMUTABLE`).
 - Inside database transactions (`FOR UPDATE`), ColorLab Printers prevents suspending, locking, or stripping the `super_admin` role from the **last active Super Admin** (`409 LAST_SUPER_ADMIN_PROTECTED`).
 - Role or permission updates immediately revoke affected users' `user_sessions` so stale privileges cannot persist.
+
+## 3. Commerce Ownership & RBAC Scoping (Phase 07)
+- **Customer Portal Ownership:** `orders.service.ts`, `quotations.service.ts`, and `checkout.service.ts` resolve the caller's linked `customers.id` from `req.auth.user.id` and deny cross-customer reads, cancellations, decisions, address edits, or attachment downloads (`403`/`404`).
+- **Admin Operation Gating:** `orders.change_status`, `orders.adjust`, `orders.assign`, `orders.cancel_approve`, `orders.create`, `quotations.publish`, `quotations.convert`, `coupons.manage`, and `pricing.override_price` are independently checked on Express routes and services.
+- **Internal Cost Masking:** Order responses strip `internalCostSnapshot` unless the authenticated staff member holds `pricing.view_costs`.

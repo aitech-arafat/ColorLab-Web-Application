@@ -7,12 +7,12 @@
 - **Primary Keys:** `BIGINT UNSIGNED NOT NULL AUTO_INCREMENT` (except string-keyed `user_sessions.session_id`)
 - **Timestamps:** Stored in UTC (`DATETIME DEFAULT CURRENT_TIMESTAMP`, `timezone: 'Z'` in `mysql2`); displayed in `Asia/Dhaka` at the presentation layer.
 - **Monetary Precision:** `DECIMAL(12,2)` for line/order/payment totals, `DECIMAL(12,4)` for unit/paper/finishing rates, `DECIMAL(14,2)` for accounting balances/journal totals, and `DECIMAL(14,4)` for inventory stock quantities.
-- **Scale Summary:** **18 versioned SQL migrations** defining **132 domain tables**, plus **2 ledger tables** (`schema_migrations`, `schema_seeds`) = **134 tables** total (`0018_auth_rbac_enhancements.sql` adds `email_change_requests`, `staff_invitation_tokens`, and session/consent/bilingual permission columns).
+- **Scale Summary:** **24 versioned SQL migrations** defining **171 domain tables**, plus **2 ledger tables** (`schema_migrations`, `schema_seeds`) = **173 tables** total (`0019` catalog extensions; `0020` pricing snapshots; `0021` checkout idempotency & quote versioning; `0022` artwork versions/prepress/feedback/production packages; `0023` customer classifications/contacts/CRM/dashboard; `0024_production_management_workflow.sql` adds `machine_availability_windows`, `job_card_versions`, `production_routing_templates`, `production_material_requests`, `quality_defects`, `quality_inspection_evidence`, `reprint_requests`, `production_packages`, `production_staff_assignments`, `production_cost_records`, and `production_change_requests`).
 
 ## 2. Deletion & Integrity Policies
 - **No unsafe cascading deletes** on orders, payments, accounting journals, stock movements, or audit logs (`ON DELETE RESTRICT`).
 - **Soft deletes (`deleted_at`)** applied only to mutable master records (`users`, `customers`, `categories`, `products`, `inventory_items`, `suppliers`). Never applied to `journal_entries`, `journal_entry_lines`, `stock_movements`, or `system_audit_logs`.
-- **Order Snapshots:** `orders` and `order_items` store billing/shipping JSON snapshots, product name snapshots, specification snapshots, and pricing snapshots so future admin rate changes never mutate historical orders.
+- **Order & Pricing Snapshots:** `pricing_snapshots` stores immutable Phase 06 quotation estimates with SHA-256 `integrity_hash`, while `orders` and `order_items` store billing/shipping JSON snapshots, product name snapshots, specification snapshots, and pricing snapshots so future admin rate changes never mutate historical quotes or orders.
 
 ## 3. Documented Blueprint Ambiguities & Configurable Defaults
 Where the Master Blueprint leaves specific business choices configurable by the owner:

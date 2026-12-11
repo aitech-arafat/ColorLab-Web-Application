@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import {
   requireActiveAccount,
   requireAuth,
@@ -94,20 +95,26 @@ describe('ColorLab Printers — Phase 03 Authentication, User Management & RBAC 
   });
 
   it('fails gracefully with 503 when MySQL is unconfigured instead of faking auth', async () => {
-    const app = await createApp();
-    const agent = request.agent(app);
-    const csrf = await getCsrfSession(agent);
+    const prevHost = env.DB_HOST;
+    env.DB_HOST = '';
+    try {
+      const app = await createApp();
+      const agent = request.agent(app);
+      const csrf = await getCsrfSession(agent);
 
-    const meRes = await agent.get('/api/v1/auth/me');
-    expect(meRes.status).toBe(503);
-    expect(meRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+      const meRes = await agent.get('/api/v1/auth/me');
+      expect(meRes.status).toBe(503);
+      expect(meRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
 
-    const loginRes = await agent
-      .post('/api/v1/auth/login')
-      .set('X-CSRF-Token', csrf)
-      .send({ email: 'admin@colorlabprinters.com', password: 'Pr1nt$Secure2026' });
-    expect(loginRes.status).toBe(503);
-    expect(loginRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+      const loginRes = await agent
+        .post('/api/v1/auth/login')
+        .set('X-CSRF-Token', csrf)
+        .send({ email: 'admin@colorlabprinters.com', password: 'Pr1nt$Secure2026' });
+      expect(loginRes.status).toBe(503);
+      expect(loginRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+    } finally {
+      env.DB_HOST = prevHost;
+    }
   });
 
   it('rejects unauthenticated requests to protected user, role, and session endpoints', async () => {
@@ -146,20 +153,26 @@ describe('ColorLab Printers — Phase 03 Authentication, User Management & RBAC 
   });
 
   it('enforces login rate limiting after repeated requests', async () => {
-    const app = await createApp();
-    const agent = request.agent(app);
-    const csrf = await getCsrfSession(agent);
+    const prevHost = env.DB_HOST;
+    env.DB_HOST = '';
+    try {
+      const app = await createApp();
+      const agent = request.agent(app);
+      const csrf = await getCsrfSession(agent);
 
-    let lastStatus = 0;
-    for (let i = 0; i < 16; i += 1) {
-      const res = await agent
-        .post('/api/v1/auth/login')
-        .set('X-CSRF-Token', csrf)
-        .send({ email: 'ratelimit-target@example.com', password: 'Wrong#Password1' });
-      lastStatus = res.status;
+      let lastStatus = 0;
+      for (let i = 0; i < 16; i += 1) {
+        const res = await agent
+          .post('/api/v1/auth/login')
+          .set('X-CSRF-Token', csrf)
+          .send({ email: 'ratelimit-target@example.com', password: 'Wrong#Password1' });
+        lastStatus = res.status;
+      }
+
+      expect(lastStatus).toBe(429);
+    } finally {
+      env.DB_HOST = prevHost;
     }
-
-    expect(lastStatus).toBe(429);
   });
 
   it('prevents user enumeration on forgot-password and resend-verification', async () => {

@@ -11,23 +11,26 @@ import {
   StateNotice,
 } from '../../components/ui/Primitives';
 import { CATEGORY_DIVISIONS } from '../../config/categories';
-import { fetchPublicProducts } from '../../services/publicApi';
-import type { PublicProductSummary } from '../../types/catalog';
+import { fetchPublicCategories, fetchPublicProducts } from '../../services/publicApi';
+import type { PublicCategory, PublicProductSummary } from '../../types/catalog';
 
-type SortOption = 'newest' | 'name_asc' | 'name_desc';
+type SortOption = 'display_order' | 'newest' | 'name_asc' | 'name_desc';
 
 export function ProductsCataloguePage() {
   const { language, t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const categoryParam = searchParams.get('category') ?? '';
+  const subcategoryParam = searchParams.get('subcategory') ?? '';
+  const productTypeParam = searchParams.get('productType') ?? 'all';
   const queryParam = searchParams.get('q') ?? '';
-  const sortParam = (searchParams.get('sort') as SortOption | null) ?? 'newest';
+  const sortParam = (searchParams.get('sort') as SortOption | null) ?? 'display_order';
   const pageParam = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
   const [searchDraft, setSearchDraft] = useState(queryParam);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  const [liveCategories, setLiveCategories] = useState<PublicCategory[]>([]);
   const [items, setItems] = useState<PublicProductSummary[]>([]);
   const [catalogReady, setCatalogReady] = useState(false);
   const [total, setTotal] = useState(0);
@@ -39,6 +42,18 @@ export function ProductsCataloguePage() {
     setSearchDraft(queryParam);
   }, [queryParam]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPublicCategories(controller.signal)
+      .then((res) => {
+        if (res.data.catalogReady) {
+          setLiveCategories(res.data.items);
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
   const loadCatalog = useCallback(
     (signal?: AbortSignal) => {
       setLoading(true);
@@ -46,6 +61,8 @@ export function ProductsCataloguePage() {
 
       fetchPublicProducts({
         category: categoryParam || undefined,
+        subcategory: subcategoryParam || undefined,
+        productType: productTypeParam !== 'all' ? productTypeParam : undefined,
         q: queryParam || undefined,
         sort: sortParam,
         page: pageParam,
@@ -67,7 +84,7 @@ export function ProductsCataloguePage() {
           setLoading(false);
         });
     },
-    [categoryParam, queryParam, sortParam, pageParam, language],
+    [categoryParam, subcategoryParam, productTypeParam, queryParam, sortParam, pageParam, language],
   );
 
   useEffect(() => {
@@ -96,43 +113,118 @@ export function ProductsCataloguePage() {
     setSearchParams({});
   };
 
+  const topCategories =
+    liveCategories.length > 0
+      ? liveCategories.filter((c) => !c.parentId)
+      : CATEGORY_DIVISIONS.map((d) => ({
+          id: d.slug,
+          slug: d.slug,
+          nameEn: d.titleEn,
+          nameBn: d.titleBn,
+          descriptionEn: d.descriptionEn,
+          descriptionBn: d.descriptionBn,
+          sortOrder: 0,
+          activeProductCount: 0,
+        }));
+
+  const selectedParentCat = liveCategories.find((c) => c.slug === categoryParam);
+  const childSubcategories = selectedParentCat
+    ? liveCategories.filter((c) => c.parentId === selectedParentCat.id)
+    : [];
+
   const renderCategoryFilters = (onSelectDone?: () => void) => (
-    <div className="space-y-1.5">
-      <button
-        type="button"
-        onClick={() => {
-          updateParams({ category: null });
-          onSelectDone?.();
-        }}
-        className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-          !categoryParam
-            ? 'bg-[#142B4A] text-white font-semibold'
-            : 'text-[#142B4A] hover:bg-slate-100'
-        }`}
-      >
-        {t.productsPage.allCategoriesOption}
-      </button>
-      {CATEGORY_DIVISIONS.map((cat) => {
-        const active = categoryParam === cat.slug;
-        const label = language === 'bn' ? cat.titleBn : cat.titleEn;
-        return (
-          <button
-            key={cat.slug}
-            type="button"
-            onClick={() => {
-              updateParams({ category: cat.slug });
-              onSelectDone?.();
-            }}
-            className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-lg text-sm transition-colors cursor-pointer ${
-              active
-                ? 'bg-[#142B4A] text-white font-semibold'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            updateParams({ category: null, subcategory: null });
+            onSelectDone?.();
+          }}
+          className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+            !categoryParam
+              ? 'bg-[#142B4A] text-white font-semibold'
+              : 'text-[#142B4A] hover:bg-slate-100'
+          }`}
+        >
+          {t.productsPage.allCategoriesOption}
+        </button>
+        {topCategories.map((cat) => {
+          const active = categoryParam === cat.slug;
+          const label = language === 'bn' ? cat.nameBn : cat.nameEn;
+          return (
+            <button
+              key={cat.slug}
+              type="button"
+              onClick={() => {
+                updateParams({ category: cat.slug, subcategory: null });
+                onSelectDone?.();
+              }}
+              className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-lg text-sm transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                active
+                  ? 'bg-[#142B4A] text-white font-semibold'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <span className="truncate">{label}</span>
+              {cat.activeProductCount > 0 && (
+                <span className="text-[11px] opacity-75 shrink-0">{cat.activeProductCount}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {childSubcategories.length > 0 && (
+        <div className="pt-3 border-t border-slate-200 space-y-1.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {language === 'bn' ? 'সাবক্যাটাগরি' : 'Subcategories'}
+          </div>
+          {childSubcategories.map((sub) => {
+            const active = subcategoryParam === sub.slug;
+            return (
+              <button
+                key={sub.slug}
+                type="button"
+                onClick={() => {
+                  updateParams({ subcategory: active ? null : sub.slug });
+                  onSelectDone?.();
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#F28C28] text-white font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                ↳ {language === 'bn' ? sub.nameBn : sub.nameEn}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="pt-3 border-t border-slate-200 space-y-2">
+        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+          {language === 'bn' ? 'পণ্যের ধরন' : 'Print Type'}
+        </label>
+        <select
+          value={productTypeParam}
+          onChange={(e) => {
+            updateParams({ productType: e.target.value === 'all' ? null : e.target.value });
+            onSelectDone?.();
+          }}
+          className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#142B4A]"
+        >
+          <option value="all">{language === 'bn' ? 'সকল ধরন' : 'All Print Types'}</option>
+          <option value="standard_print">Standard Print</option>
+          <option value="custom_print">Custom Print</option>
+          <option value="packaging">Packaging & Box</option>
+          <option value="publication">Book & Publication</option>
+          <option value="large_format">Large Format</option>
+          <option value="merchandise">Gift & Merchandise</option>
+          <option value="document">Document</option>
+        </select>
+      </div>
     </div>
   );
 
@@ -200,6 +292,7 @@ export function ProductsCataloguePage() {
               onChange={(e) => updateParams({ sort: e.target.value })}
               className="w-full sm:w-auto min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#142B4A]"
             >
+              <option value="display_order">{language === 'bn' ? 'জনপ্রিয় ও ক্রম' : 'Recommended'}</option>
               <option value="newest">{t.productsPage.sortNewest}</option>
               <option value="name_asc">{t.productsPage.sortNameAsc}</option>
               <option value="name_desc">{t.productsPage.sortNameDesc}</option>
@@ -210,13 +303,12 @@ export function ProductsCataloguePage() {
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Desktop Sidebar */}
         <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-24 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#142B4A]">
               {t.productsPage.filterHeading}
             </h2>
-            {(categoryParam || queryParam) && (
+            {(categoryParam || subcategoryParam || productTypeParam !== 'all' || queryParam) && (
               <button
                 type="button"
                 onClick={clearAllFilters}
@@ -231,15 +323,25 @@ export function ProductsCataloguePage() {
 
         {/* Product Results */}
         <div className="lg:col-span-9 space-y-6">
-          {(categoryParam || queryParam) && (
+          {(categoryParam || subcategoryParam || productTypeParam !== 'all' || queryParam) && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {categoryParam && (
                 <button
                   type="button"
-                  onClick={() => updateParams({ category: null })}
+                  onClick={() => updateParams({ category: null, subcategory: null })}
                   className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white border border-slate-300 text-[#142B4A] font-medium cursor-pointer"
                 >
                   <span>{categoryParam}</span>
+                  <X className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+              )}
+              {subcategoryParam && (
+                <button
+                  type="button"
+                  onClick={() => updateParams({ subcategory: null })}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white border border-slate-300 text-[#142B4A] font-medium cursor-pointer"
+                >
+                  <span>{subcategoryParam}</span>
                   <X className="w-3.5 h-3.5 text-slate-500" />
                 </button>
               )}
@@ -305,7 +407,7 @@ export function ProductsCataloguePage() {
               message={t.featuredSection.emptyMessage}
               action={
                 <div className="flex flex-wrap gap-3">
-                  {(categoryParam || queryParam) && (
+                  {(categoryParam || subcategoryParam || queryParam) && (
                     <Button variant="outline" size="sm" onClick={clearAllFilters}>
                       {t.productsPage.clearFilters}
                     </Button>
@@ -368,7 +470,7 @@ export function ProductsCataloguePage() {
       >
         <div className="space-y-4">
           {renderCategoryFilters(() => setMobileFilterOpen(false))}
-          {(categoryParam || queryParam) && (
+          {(categoryParam || subcategoryParam || productTypeParam !== 'all' || queryParam) && (
             <Button
               variant="outline"
               size="md"

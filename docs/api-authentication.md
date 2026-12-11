@@ -24,3 +24,8 @@ All endpoints are mounted under `/api/v1`. State-changing requests require a val
 - `PATCH /api/v1/users/:id/status`, `PUT /api/v1/users/:id/roles`, `POST /api/v1/users/:id/revoke-sessions`
 - `GET /api/v1/users/:id/activity`, `GET /api/v1/users/:id/login-history`, `GET /api/v1/users/audit-logs`
 - `GET /api/v1/roles`, `GET /api/v1/roles/:id`, `PUT /api/v1/roles/:id/permissions`, `GET /api/v1/permissions`
+
+## Commerce Session & Guest Cart Auth (Phase 07)
+- `cl_cart` HTTP-only HMAC-signed cookie tracks guest cart UUIDs cleanly across storefront requests and merges into the authenticated customer's persistent cart inside `POST /auth/login`.
+- `guest_checkout_enabled` controls whether `POST /api/v1/checkout/place-order` requires an authenticated `cl_sid` session (`401` redirect to `/login?redirect=/checkout` when disabled).
+- Public quotation attachment uploads authenticate against a short-lived HMAC `uploadToken` issued atomically with `POST /api/v1/quotations`.

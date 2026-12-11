@@ -17,14 +17,14 @@ import { loadSeedFiles } from '../src/utils/seedRunner.js';
 import { buildCleanInstallSql } from '../src/utils/generateInstallSql.js';
 
 describe('ColorLab Printers — Phase 02 Database Architecture', () => {
-  it('loads all 18 ordered SQL migrations with unique sequential versions', async () => {
+  it('loads all 24 ordered SQL migrations with unique sequential versions', async () => {
     const migrations = await loadMigrationFiles();
-    expect(migrations).toHaveLength(18);
+    expect(migrations).toHaveLength(24);
     expect(migrations[0].version).toBe('0001');
-    expect(migrations[migrations.length - 1].version).toBe('0018');
+    expect(migrations[migrations.length - 1].version).toBe('0024');
 
     const versions = migrations.map((m) => m.version);
-    expect(new Set(versions).size).toBe(18);
+    expect(new Set(versions).size).toBe(24);
   });
 
   it('produces deterministic SHA-256 checksums for migration files', async () => {
@@ -60,9 +60,9 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(statements[1]).toContain('CREATE TABLE example');
   });
 
-  it('loads all 5 essential baseline seeds with repeat-safe SQL', async () => {
+  it('loads all 11 essential baseline seeds with repeat-safe SQL', async () => {
     const seeds = await loadSeedFiles();
-    expect(seeds).toHaveLength(5);
+    expect(seeds).toHaveLength(11);
     for (const seed of seeds) {
       expect(
         seed.sql.includes('ON DUPLICATE KEY UPDATE') || seed.sql.includes('INSERT IGNORE'),
@@ -75,7 +75,41 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     const migrations = await loadMigrationFiles();
     const combinedMigrations = migrations.map((m) => m.sql).join('\n');
     const tableMatches = combinedMigrations.match(/^CREATE TABLE IF NOT EXISTS /gm) ?? [];
-    expect(tableMatches.length).toBe(132);
+    expect(tableMatches.length).toBe(171);
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS media_assets');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_option_rules');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_specification_templates');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_quantity_presets');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_material_links');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS additional_production_costs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS pricing_snapshots');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS custom_quote_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS custom_quote_attachments');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS coupon_redemptions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS checkout_idempotency_keys');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS advance_payment_policies');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_prepress_reviews');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_feedback');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_designer_assignments');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_temp_uploads');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS artwork_production_packages');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS customer_classifications');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS customer_inquiries');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS customer_follow_ups');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS customer_service_issues');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS customer_documents');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS machine_availability_windows');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS job_card_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_routing_templates');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_material_requests');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS quality_defects');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS quality_inspection_evidence');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS reprint_requests');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_packages');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_staff_assignments');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_cost_records');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_change_requests');
 
     const seeds = await loadSeedFiles();
     const combinedSeeds = seeds.map((s) => s.sql).join('\n');
@@ -117,6 +151,44 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(combinedSeeds).toContain("'plate_setup'");
     expect(combinedSeeds).toContain("'production_consumption'");
     expect(combinedSeeds).toContain("'failed_delivery'");
+
+    // Phase 05, 06, 07, 08 & 09 permissions & zero fake products/rates/orders/coupons/artwork/customers guarantee
+    expect(combinedSeeds).toContain("'products.publish'");
+    expect(combinedSeeds).toContain("'categories.manage_images'");
+    expect(combinedSeeds).toContain("'pricing.manage_paper_rates'");
+    expect(combinedSeeds).toContain("'pricing.view_costs'");
+    expect(combinedSeeds).toContain("'orders.change_status'");
+    expect(combinedSeeds).toContain("'quotations.convert'");
+    expect(combinedSeeds).toContain("'coupons.manage'");
+    expect(combinedSeeds).toContain("'artwork.prepress_review'");
+    expect(combinedSeeds).toContain("'artwork.manage_production'");
+    expect(combinedSeeds).toContain("'dashboard.view'");
+    expect(combinedSeeds).toContain("'customers.view_all'");
+    expect(combinedSeeds).toContain("'customers.approve_credit'");
+    expect(combinedSeeds).toContain("'customers.manage_inquiries'");
+    expect(combinedSeeds).toContain("'production.view_all'");
+    expect(combinedSeeds).toContain("'production.inspect_qc'");
+    expect(combinedSeeds).toContain("'production.complete'");
+    expect(combinedSeeds).toContain("'production.view_costs'");
+    expect(combinedSeeds).toContain("'art_card'");
+    expect(combinedSeeds).not.toMatch(/INSERT INTO products\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO paper_rates\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO printing_rates\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO finishing_rates\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO coupons\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO orders\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO custom_quotes\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO design_requests\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO customers\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO customer_inquiries\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO customer_follow_ups\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO customer_service_issues\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO printing_machines\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO production_jobs\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO job_cards\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO production_schedules\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO quality_control_records\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO production_cost_records\b/i);
   });
 
   it('generates clean-install phpMyAdmin SQL matching migration & seed checksums without unsafe statements', async () => {

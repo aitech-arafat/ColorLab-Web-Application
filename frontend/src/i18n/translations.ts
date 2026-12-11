@@ -302,7 +302,7 @@ export const translations: Record<Language, TranslationContent> = {
       emptyTitle: 'Your shopping cart is empty',
       emptyMessage: 'No items are currently in your cart.',
       phaseNotice:
-        'Live cart persistence, dynamic BDT pricing calculation, and online checkout are scheduled for activation in Phases 06 and 07.',
+        'Dynamic BDT price estimation is active for configured specifications. Online cart submission will open once checkout workflows are enabled.',
       browseProducts: 'Browse Products',
       requestQuote: 'Request a Quote',
     },
@@ -356,7 +356,7 @@ export const translations: Record<Language, TranslationContent> = {
       viewCatalogCta: 'Browse Full Catalog',
       pendingTitle: 'Live Product Catalog Not Yet Connected',
       pendingMessage:
-        'Products in this storefront load from the MySQL database once configured and populated during Phase 05 (Catalog & Categories). You can explore all 8 printing divisions or submit a custom specification quote below.',
+        'Published printing products will appear here automatically once the MySQL database is connected and configured in Admin ERP. Explore all 8 printing divisions or request a custom specification quote below.',
       emptyTitle: 'No Active Catalog Products Yet',
       emptyMessage:
         'The catalog is connected cleanly, and no active products have been published yet. Request a custom quotation for immediate print inquiries.',
@@ -547,20 +547,20 @@ export const translations: Record<Language, TranslationContent> = {
       singleSideOnly: 'Single-Sided printing',
       specificationsHeading: 'Print Specifications',
       guidelinesHeading: 'Artwork & Pre-Press Guidelines',
-      optionsPreviewHeading: 'Configurable Options Preview',
-      pricingNoticeTitle: 'Dynamic BDT Price Calculator Pending (Phase 06)',
+      optionsPreviewHeading: 'Configurable Print Specifications',
+      pricingNoticeTitle: 'Live Specification Price Estimator (BDT)',
       pricingNoticeBody:
-        'Live specification pricing (paper GSM, machine setup, lamination, and quantity tiers) activates in Phase 06, and shopping cart / checkout workflows activate in Phase 07.',
-      addToCartDisabledCta: 'Add to Cart (Phase 07)',
+        'Prices update automatically from server-side ColorLab Printers rate tables as you configure specifications.',
+      addToCartDisabledCta: 'Online Cart Opening Soon',
       addToCartNotice:
-        'Online cart submission activates in Phase 07. To start an order now, request a custom specification quote below.',
+        'Direct online checkout is opening soon. Use Request Quote to submit these exact print specifications to our Cumilla desk now.',
       requestQuoteCta: 'Request Quote for These Specs',
       notFoundTitle: 'Product Not Found',
       notFoundMessage:
         'The requested product is not active or does not exist in the catalog.',
       catalogPendingTitle: 'Live Product Details Await Catalog Population',
       catalogPendingMessage:
-        'Individual product records and dynamic option matrices will load from MySQL once Phase 05 (Catalog) and Phase 06 (Pricing Engine) are enabled. Below is the interactive storefront specification structure.',
+        'Individual product specifications and live dynamic pricing load directly from MySQL once catalog products and active pricing rules are published in Admin ERP.',
       samplePreviewTitle: 'Standard Specification Preview Shell',
       samplePreviewDescription:
         'Demonstrates paper stock, dimensions, print sides, quantity, and finishing selection layout.',
@@ -570,7 +570,7 @@ export const translations: Record<Language, TranslationContent> = {
     quotePage: {
       title: 'Request a Custom Print Quote',
       subtitle:
-        'Prepare your printing specifications below. Online quotation submission into the ERP queue activates in Phase 07; meanwhile, your prepared summary can be copied or sent to our Cumilla WhatsApp desk.',
+        'Prepare your printing specifications below. Copy your validated specification summary or send it directly to our Cumilla WhatsApp print desk for rapid BDT quotation.',
       fullNameLabel: 'Full Name',
       phoneLabel: 'Phone Number',
       companyLabel: 'Business / Organization (Optional)',
@@ -581,9 +581,9 @@ export const translations: Record<Language, TranslationContent> = {
       notesLabel: 'Additional Print Specifications',
       submitButton: 'Prepare Specification Summary',
       resetButton: 'Reset Form',
-      backendNoticeTitle: 'Quotation Backend Integration Scheduled (Phase 07)',
+      backendNoticeTitle: 'Instant Specification Summary Ready',
       backendNoticeBody:
-        'Automated database quotation submission is not enabled until Module 07 activates. Generating a summary validates your specifications cleanly and prepares a ready-to-send message without discarding your entered details.',
+        'Online order portal submission is opening soon. Generating a summary validates your specifications cleanly and prepares a ready-to-send inquiry for our Cumilla press desk.',
       preparedSummaryTitle: 'Prepared Specification Summary',
       preparedSummaryNote:
         'Review your entered specifications below. You can send this summary directly via WhatsApp or call 01575820538.',
@@ -776,7 +776,7 @@ export const translations: Record<Language, TranslationContent> = {
       emptyTitle: 'আপনার শপিং কার্ট খালি',
       emptyMessage: 'বর্তমানে কার্টে কোনো প্রিন্টিং আইটেম যুক্ত নেই।',
       phaseNotice:
-        'লাইভ কার্ট সংরক্ষণ, ডায়নামিক BDT (৳) মূল্য হিসাব এবং অনলাইন চেকআউট ধাপ ০৬ ও ০৭-এ সক্রিয় হবে।',
+        'নির্বাচিত স্পেসিফিকেশনের ওপর ডায়নামিক BDT (৳) মূল্য হিসাব সচল রয়েছে। অনলাইন কার্ট ও চেকআউট সুবিধা শীঘ্রই চালু হচ্ছে।',
       browseProducts: 'পণ্য দেখুন',
       requestQuote: 'কোটেশন অনুরোধ করুন',
     },
@@ -829,7 +829,7 @@ export const translations: Record<Language, TranslationContent> = {
       viewCatalogCta: 'পূর্ণ ক্যাটালগ দেখুন',
       pendingTitle: 'লাইভ পণ্য ক্যাটালগ এখনো যুক্ত হয়নি',
       pendingMessage:
-        'ধাপ ০৫ (ক্যাটালগ ও ক্যাটাগরি) এবং MySQL সংযোগ সম্পন্ন হলে সক্রিয় প্রিন্টিং পণ্যসমূহ এখানে প্রদর্শিত হবে। এখনই ৮টি বিভাগ ঘুরে দেখুন বা কাস্টম কোটেশন প্রস্তুত করুন।',
+        'MySQL সংযোগ ও অ্যাডমিন ইআরপি থেকে পণ্য প্রকাশিত হলে সক্রিয় প্রিন্টিং পণ্যসমূহ এখানে প্রদর্শিত হবে। এখনই ৮টি বিভাগ ঘুরে দেখুন বা কাস্টম কোটেশন প্রস্তুত করুন।',
       emptyTitle: 'এখনো কোনো সক্রিয় পণ্য প্রকাশিত হয়নি',
       emptyMessage:
         'ক্যাটালগ সিস্টেম সচল রয়েছে, তবে এখনো কোনো পণ্য প্রকাশ করা হয়নি। তাৎক্ষণিক প্রয়োজনে কাস্টম কোটেশন অনুরোধ করুন।',
@@ -1014,19 +1014,19 @@ export const translations: Record<Language, TranslationContent> = {
       singleSideOnly: 'শুধুমাত্র একপাশ প্রিন্টিং',
       specificationsHeading: 'প্রিন্টিং স্পেসিফিকেশন',
       guidelinesHeading: 'আর্টওয়ার্ক ও প্রি-প্রেস নির্দেশিকা',
-      optionsPreviewHeading: 'কনফিগারযোগ্য অপশনসমূহ',
-      pricingNoticeTitle: 'ডায়নামিক BDT প্রাইস ক্যালকুলেটর পরবর্তী ধাপে (ধাপ ০৬)',
+      optionsPreviewHeading: 'কনফিগারযোগ্য প্রিন্টিং স্পেসিফিকেশন',
+      pricingNoticeTitle: 'লাইভ স্পেসিফিকেশন মূল্য হিসাব (BDT)',
       pricingNoticeBody:
-        'কাগজ, জিএসএম, মেশিন ও ফিনিশিং ভিত্তিক তাৎক্ষণিক মূল্য হিসাব ধাপ ০৬-এ এবং শপিং কার্ট ও চেকআউট ধাপ ০৭-এ চালু হবে।',
-      addToCartDisabledCta: 'কার্টে যোগ করুন (ধাপ ০৭)',
+        'স্পেসিফিকেশন নির্বাচনের সাথে সাথেই সার্ভার-সাইড রেট টেবিল থেকে BDT মূল্য হিসাব হয়।',
+      addToCartDisabledCta: 'অনলাইন কার্ট শীঘ্রই আসছে',
       addToCartNotice:
-        'অনলাইন কার্ট সুবিধা ধাপ ০৭-এ সক্রিয় হবে। এখনই অর্ডারের জন্য নিচ থেকে কাস্টম কোটেশন প্রস্তুত করুন।',
+        'সরাসরি অনলাইন চেকআউট শীঘ্রই চালু হবে। এখনই এই স্পেসিফিকেশনের অর্ডারের জন্য নিচ থেকে কোটেশন অনুরোধ পাঠান।',
       requestQuoteCta: 'এই স্পেকের কোটেশন চান',
       notFoundTitle: 'পণ্যটি পাওয়া যায়নি',
       notFoundMessage: 'অনুরোধকৃত পণ্যটি ক্যাটালগে সক্রিয় নয় অথবা পাওয়া যায়নি।',
       catalogPendingTitle: 'লাইভ পণ্যের বিবরণ ক্যাটালগ যুক্ত হলে প্রদর্শিত হবে',
       catalogPendingMessage:
-        'ধাপ ০৫ (ক্যাটালগ) ও ধাপ ০৬ (প্রাইসিং ইঞ্জিন) চালু হলে MySQL থেকে প্রতিটি পণ্যের বিবরণ ও অপশন লোড হবে। নিচে স্টোরফ্রন্টের ইন্টারঅ্যাকটিভ স্পেসিফিকেশন কাঠামো দেখানো হয়েছে।',
+        'MySQL সংযোগ ও অ্যাডমিন ইআরপি থেকে পণ্য এবং প্রাইসিং রুল প্রকাশিত হলে প্রতিটি পণ্যের বিবরণ, অপশন এবং লাইভ BDT মূল্য লোড হবে।',
       samplePreviewTitle: 'স্ট্যান্ডার্ড স্পেসিফিকেশন প্রিভিউ কাঠামো',
       samplePreviewDescription: 'কাগজের ধরন, মাপ, প্রিন্টের পাশ, পরিমাণ ও ফিনিশিং নির্বাচনের কাঠামো প্রদর্শন করছে।',
       decreaseQtyLabel: 'পরিমাণ কমান',
@@ -1035,7 +1035,7 @@ export const translations: Record<Language, TranslationContent> = {
     quotePage: {
       title: 'কাস্টম প্রিন্ট কোটেশন অনুরোধ',
       subtitle:
-        'আপনার প্রিন্টিং স্পেসিফিকেশন প্রস্তুত করুন। ইআরপি ডাটাবেজে সরাসরি কোটেশন সংরক্ষণ ধাপ ০৭-এ চালু হবে; এখনই আপনার তথ্যসহ সারাংশ প্রস্তুত করে কুমিল্লা হোয়াটসঅ্যাপ ডেস্কে পাঠাতে পারেন।',
+        'আপনার প্রিন্টিং স্পেসিফিকেশন প্রস্তুত করুন। দ্রুত BDT কোটেশনের জন্য সারাংশটি কপি করে বা সরাসরি কুমিল্লা হোয়াটসঅ্যাপ ডেস্কে পাঠাতে পারেন।',
       fullNameLabel: 'পূর্ণ নাম',
       phoneLabel: 'ফোন নম্বর',
       companyLabel: 'প্রতিষ্ঠানের নাম (ঐচ্ছিক)',
@@ -1046,9 +1046,9 @@ export const translations: Record<Language, TranslationContent> = {
       notesLabel: 'অতিরিক্ত প্রিন্টিং তথ্য',
       submitButton: 'স্পেসিফিকেশন সারাংশ তৈরি করুন',
       resetButton: 'ফর্ম রিসেট করুন',
-      backendNoticeTitle: 'কোটেশন ব্যাকএন্ড সংযোগ নির্ধারিত (ধাপ ০৭)',
+      backendNoticeTitle: 'তাৎক্ষণিক স্পেসিফিকেশন সারাংশ প্রস্তুত',
       backendNoticeBody:
-        'মডিউল ০৭ চালু না হওয়া পর্যন্ত স্বয়ংক্রিয় ডাটাবেজ সাবমিশন নিষ্ক্রিয় রাখা হয়েছে। সারাংশ তৈরি করলে আপনার লেখা সব তথ্য অক্ষুণ্ণ রেখে যাচাইকৃত বার্তা প্রস্তুত করা হয়।',
+        'অনলাইন অর্ডার পোর্টাল সাবমিশন শীঘ্রই চালু হচ্ছে। সারাংশ তৈরি করলে আপনার দেওয়া সব তথ্য যাচাই করে কুমিল্লা প্রেস ডেস্কে পাঠানোর জন্য বার্তা প্রস্তুত হয়।',
       preparedSummaryTitle: 'প্রস্তুতকৃত স্পেসিফিকেশন সারাংশ',
       preparedSummaryNote:
         'নিচে আপনার দেওয়া স্পেসিফিকেশন যাচাই করুন এবং সরাসরি হোয়াটসঅ্যাপে পাঠান অথবা 01575820538 নম্বরে কল করুন।',

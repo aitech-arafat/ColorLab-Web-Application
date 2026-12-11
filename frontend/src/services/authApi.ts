@@ -25,7 +25,7 @@ export class ApiClientError extends Error {
   }
 }
 
-async function ensureCsrfToken(forceRefresh = false): Promise<string> {
+export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   if (cachedCsrfToken && !forceRefresh) {
     return cachedCsrfToken;
   }
@@ -42,7 +42,7 @@ async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   return cachedCsrfToken;
 }
 
-async function apiRequest<T>(
+export async function apiRequest<T>(
   path: string,
   options: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FileImage,
@@ -16,10 +16,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../app/AuthContext';
 import { useLanguage } from '../app/LanguageContext';
+import { erpApi } from '../services/erpApi';
 
 export type CustomerSectionKey =
   | 'overview'
   | 'orders'
+  | 'quotations'
   | 'artwork'
   | 'payments'
   | 'invoices'
@@ -38,13 +40,31 @@ export function CustomerLayout({
   children,
 }: CustomerLayoutProps) {
   const { language, setLanguage, t } = useLanguage();
-  const { user, logout } = useAuth();
+  const { user, logout, databaseStatus } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
+
+  useEffect(() => {
+    if (databaseStatus !== 'ready') return;
+    let active = true;
+    erpApi
+      .listCustomerNotifications({ limit: 1 })
+      .then((res) => {
+        if (active) setUnreadAlerts(res.unreadCount);
+      })
+      .catch(() => {
+        // Silent failure if unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [databaseStatus, activeSection]);
 
   const items: { key: CustomerSectionKey; en: string; bn: string; icon: typeof LayoutDashboard }[] = [
     { key: 'overview', en: 'Dashboard Overview', bn: 'ড্যাশবোর্ড', icon: LayoutDashboard },
     { key: 'orders', en: 'My Orders & Tracking', bn: 'আমার অর্ডার ও ট্র্যাকিং', icon: Package },
+    { key: 'quotations', en: 'My Quotations', bn: 'আমার কোটেশন', icon: FileText },
     { key: 'artwork', en: 'Artwork & Approvals', bn: 'আর্টওয়ার্ক ও অনুমোদন', icon: FileImage },
     { key: 'payments', en: 'Payment History', bn: 'পেমেন্ট ইতিহাস', icon: Wallet },
     { key: 'invoices', en: 'Invoices', bn: 'ইনভয়েস', icon: FileText },
@@ -113,7 +133,12 @@ export function CustomerLayout({
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{language === 'en' ? item.en : item.bn}</span>
+                  <span className="flex-1">{language === 'en' ? item.en : item.bn}</span>
+                  {item.key === 'overview' && unreadAlerts > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-white text-[#142B4A] text-[10px] font-bold tabular-nums">
+                      {unreadAlerts > 99 ? '99+' : unreadAlerts}
+                    </span>
+                  )}
                 </button>
               );
             })}

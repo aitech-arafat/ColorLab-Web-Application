@@ -2158,6 +2158,1780 @@ CREATE TABLE IF NOT EXISTS staff_invitation_tokens (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0018', '0018_auth_rbac_enhancements.sql', '4f127dd3688108e3f691921a8737ad739ac566b58b3982dd84c3c4a478fa3d64', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
+-- >>> MIGRATION: 0019_product_category_management.sql (SHA-256: b5fde5393f136206a0c9b30b63c36bae997d137485953cad62137e1de27d982d)
+-- 0019_product_category_management.sql
+-- Phase 05: Complete Printing Product & Category Management Extensions
+-- Preserves all Phase 02-04 tables and introduces hierarchical category metadata,
+-- printing commercial/operational/SEO fields, conditional option rules, reusable spec definitions,
+-- quantity presets, material links, and persistent cPanel media asset registry.
+
+ALTER TABLE categories
+  ADD COLUMN image_path VARCHAR(500) NULL AFTER description_bn,
+  ADD COLUMN icon_name VARCHAR(64) NULL AFTER image_path,
+  ADD COLUMN is_featured TINYINT(1) NOT NULL DEFAULT 0 AFTER sort_order,
+  ADD COLUMN show_in_nav TINYINT(1) NOT NULL DEFAULT 1 AFTER is_featured,
+  ADD COLUMN show_in_home TINYINT(1) NOT NULL DEFAULT 1 AFTER show_in_nav,
+  ADD COLUMN seo_title VARCHAR(180) NULL AFTER is_active,
+  ADD COLUMN seo_description VARCHAR(320) NULL AFTER seo_title,
+  ADD KEY idx_categories_home_nav (is_active, show_in_home, show_in_nav, sort_order);
+
+ALTER TABLE products
+  ADD COLUMN subcategory_id BIGINT UNSIGNED NULL AFTER category_id,
+  ADD COLUMN product_type ENUM('standard_print', 'custom_print', 'packaging', 'publication', 'large_format', 'merchandise', 'document') NOT NULL DEFAULT 'standard_print' AFTER slug,
+  ADD COLUMN tags_json JSON NULL AFTER product_type,
+  ADD COLUMN display_order INT NOT NULL DEFAULT 0 AFTER is_featured,
+  ADD COLUMN maximum_quantity INT UNSIGNED NULL AFTER minimum_quantity,
+  ADD COLUMN quantity_increment INT UNSIGNED NOT NULL DEFAULT 1 AFTER maximum_quantity,
+  ADD COLUMN unit_id BIGINT UNSIGNED NULL AFTER quantity_increment,
+  ADD COLUMN base_price DECIMAL(12,2) NULL AFTER pricing_mode,
+  ADD COLUMN tax_rate_id BIGINT UNSIGNED NULL AFTER base_price,
+  ADD COLUMN is_discount_eligible TINYINT(1) NOT NULL DEFAULT 1 AFTER tax_rate_id,
+  ADD COLUMN design_service_available TINYINT(1) NOT NULL DEFAULT 1 AFTER requires_artwork,
+  ADD COLUMN is_urgent_eligible TINYINT(1) NOT NULL DEFAULT 0 AFTER design_service_available,
+  ADD COLUMN estimated_production_hours SMALLINT UNSIGNED NULL AFTER is_urgent_eligible,
+  ADD COLUMN estimated_delivery_text_en VARCHAR(180) NULL AFTER estimated_production_hours,
+  ADD COLUMN estimated_delivery_text_bn VARCHAR(180) NULL AFTER estimated_delivery_text_en,
+  ADD COLUMN default_machine_id BIGINT UNSIGNED NULL AFTER estimated_delivery_text_bn,
+  ADD COLUMN production_workflow_code VARCHAR(64) NULL AFTER default_machine_id,
+  ADD COLUMN material_spec_notes VARCHAR(500) NULL AFTER production_workflow_code,
+  ADD COLUMN artwork_spec_notes VARCHAR(500) NULL AFTER material_spec_notes,
+  ADD COLUMN production_notes TEXT NULL AFTER artwork_spec_notes,
+  ADD COLUMN internal_admin_notes TEXT NULL AFTER production_notes,
+  ADD COLUMN canonical_url VARCHAR(300) NULL AFTER seo_keywords,
+  ADD COLUMN social_image_path VARCHAR(500) NULL AFTER canonical_url,
+  ADD COLUMN is_search_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER social_image_path,
+  ADD COLUMN version INT UNSIGNED NOT NULL DEFAULT 1 AFTER is_search_visible,
+  ADD COLUMN published_at DATETIME NULL AFTER version,
+  ADD KEY idx_products_subcategory (subcategory_id),
+  ADD KEY idx_products_type_status (product_type, status),
+  ADD KEY idx_products_display_order (status, display_order),
+  ADD CONSTRAINT fk_products_subcategory FOREIGN KEY (subcategory_id) REFERENCES categories (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_products_unit FOREIGN KEY (unit_id) REFERENCES measurement_units (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_products_tax_rate FOREIGN KEY (tax_rate_id) REFERENCES tax_rates (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_products_default_machine FOREIGN KEY (default_machine_id) REFERENCES printing_machines (id) ON DELETE SET NULL;
+
+ALTER TABLE product_images
+  ADD COLUMN thumbnail_path VARCHAR(500) NULL AFTER image_path,
+  ADD COLUMN mime_type VARCHAR(64) NULL AFTER thumbnail_path,
+  ADD COLUMN file_size_bytes INT UNSIGNED NULL AFTER mime_type,
+  ADD COLUMN width_px INT UNSIGNED NULL AFTER file_size_bytes,
+  ADD COLUMN height_px INT UNSIGNED NULL AFTER width_px,
+  ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at;
+
+ALTER TABLE product_options
+  MODIFY COLUMN input_type ENUM('select', 'radio', 'checkbox', 'dimension', 'number', 'text', 'quantity', 'color') NOT NULL DEFAULT 'select',
+  ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER is_required,
+  ADD COLUMN is_customer_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active,
+  ADD COLUMN is_internal_only TINYINT(1) NOT NULL DEFAULT 0 AFTER is_customer_visible,
+  ADD COLUMN default_value VARCHAR(120) NULL AFTER is_internal_only,
+  ADD COLUMN min_value DECIMAL(12,3) NULL AFTER default_value,
+  ADD COLUMN max_value DECIMAL(12,3) NULL AFTER min_value,
+  ADD COLUMN help_text_en VARCHAR(300) NULL AFTER max_value,
+  ADD COLUMN help_text_bn VARCHAR(300) NULL AFTER help_text_en,
+  ADD COLUMN validation_rules_json JSON NULL AFTER help_text_bn;
+
+ALTER TABLE option_values
+  ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER is_default,
+  ADD COLUMN pricing_factor_code VARCHAR(64) NULL AFTER is_active,
+  ADD COLUMN paper_type_id BIGINT UNSIGNED NULL AFTER pricing_factor_code,
+  ADD COLUMN finishing_option_id BIGINT UNSIGNED NULL AFTER paper_type_id,
+  ADD COLUMN metadata_json JSON NULL AFTER finishing_option_id,
+  ADD CONSTRAINT fk_opt_val_paper_type FOREIGN KEY (paper_type_id) REFERENCES paper_types (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_opt_val_finishing FOREIGN KEY (finishing_option_id) REFERENCES finishing_options (id) ON DELETE SET NULL;
+
+ALTER TABLE product_variants
+  ADD COLUMN combination_hash CHAR(64) NULL AFTER attributes_json,
+  ADD COLUMN image_id BIGINT UNSIGNED NULL AFTER combination_hash,
+  ADD COLUMN minimum_quantity INT UNSIGNED NULL AFTER image_id,
+  ADD COLUMN config_json JSON NULL AFTER minimum_quantity,
+  ADD COLUMN pricing_reference_code VARCHAR(64) NULL AFTER config_json,
+  ADD COLUMN inventory_item_id BIGINT UNSIGNED NULL AFTER pricing_reference_code,
+  ADD COLUMN status ENUM('active', 'inactive', 'archived') NOT NULL DEFAULT 'active' AFTER is_active,
+  ADD UNIQUE KEY uq_prod_variant_combo (product_id, combination_hash),
+  ADD CONSTRAINT fk_prod_variant_image FOREIGN KEY (image_id) REFERENCES product_images (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_variant_inv FOREIGN KEY (inventory_item_id) REFERENCES inventory_items (id) ON DELETE SET NULL;
+
+ALTER TABLE product_specifications
+  ADD COLUMN spec_group ENUM('dimensions', 'paper_material', 'printing', 'finishing', 'artwork', 'packaging', 'general') NOT NULL DEFAULT 'general' AFTER product_id,
+  ADD COLUMN unit_id BIGINT UNSIGNED NULL AFTER spec_value_bn,
+  ADD COLUMN is_customer_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER unit_id,
+  ADD UNIQUE KEY uq_prod_spec_key (product_id, spec_key),
+  ADD CONSTRAINT fk_prod_spec_unit FOREIGN KEY (unit_id) REFERENCES measurement_units (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS product_specification_templates (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  spec_key VARCHAR(64) NOT NULL,
+  spec_group ENUM('dimensions', 'paper_material', 'printing', 'finishing', 'artwork', 'packaging', 'general') NOT NULL DEFAULT 'general',
+  label_en VARCHAR(120) NOT NULL,
+  label_bn VARCHAR(120) NOT NULL,
+  placeholder_en VARCHAR(180) NULL,
+  placeholder_bn VARCHAR(180) NULL,
+  unit_id BIGINT UNSIGNED NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_spec_tpl_key (spec_key),
+  CONSTRAINT fk_spec_tpl_unit FOREIGN KEY (unit_id) REFERENCES measurement_units (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_option_rules (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  product_id BIGINT UNSIGNED NOT NULL,
+  source_option_code VARCHAR(64) NOT NULL,
+  operator ENUM('equals', 'not_equals', 'in') NOT NULL DEFAULT 'equals',
+  trigger_values_json JSON NOT NULL,
+  target_option_code VARCHAR(64) NOT NULL,
+  rule_action ENUM('show', 'hide', 'require', 'restrict_values', 'exclude_values') NOT NULL,
+  allowed_values_json JSON NULL,
+  error_message_en VARCHAR(255) NULL,
+  error_message_bn VARCHAR(255) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_opt_rules_product (product_id, is_active, sort_order),
+  CONSTRAINT fk_opt_rules_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_material_links (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  product_id BIGINT UNSIGNED NOT NULL,
+  paper_type_id BIGINT UNSIGNED NULL,
+  finishing_option_id BIGINT UNSIGNED NULL,
+  machine_id BIGINT UNSIGNED NULL,
+  supported_gsm_json JSON NULL,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  notes VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_prod_mat_links_prod (product_id),
+  CONSTRAINT fk_prod_mat_link_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_mat_link_paper FOREIGN KEY (paper_type_id) REFERENCES paper_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_prod_mat_link_finish FOREIGN KEY (finishing_option_id) REFERENCES finishing_options (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_prod_mat_link_machine FOREIGN KEY (machine_id) REFERENCES printing_machines (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_quantity_presets (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  product_id BIGINT UNSIGNED NOT NULL,
+  quantity_value INT UNSIGNED NOT NULL,
+  label_en VARCHAR(100) NULL,
+  label_bn VARCHAR(100) NULL,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_prod_qty_preset (product_id, quantity_value),
+  KEY idx_prod_qty_sort (product_id, is_active, sort_order),
+  CONSTRAINT fk_prod_qty_preset_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_assets (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  storage_scope ENUM('products', 'categories', 'thumbnails') NOT NULL,
+  file_name VARCHAR(160) NOT NULL,
+  relative_path VARCHAR(500) NOT NULL,
+  thumbnail_relative_path VARCHAR(500) NULL,
+  mime_type VARCHAR(64) NOT NULL,
+  file_size_bytes INT UNSIGNED NOT NULL,
+  width_px INT UNSIGNED NOT NULL,
+  height_px INT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  entity_type VARCHAR(48) NULL,
+  entity_id BIGINT UNSIGNED NULL,
+  is_orphaned TINYINT(1) NOT NULL DEFAULT 0,
+  uploaded_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME NULL,
+  UNIQUE KEY uq_media_relative_path (relative_path),
+  KEY idx_media_entity (entity_type, entity_id),
+  KEY idx_media_orphan (is_orphaned, deleted_at),
+  CONSTRAINT fk_media_uploaded_by FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0019', '0019_product_category_management.sql', 'b5fde5393f136206a0c9b30b63c36bae997d137485953cad62137e1de27d982d', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0020_dynamic_pricing_engine.sql (SHA-256: b802c564e29536a4f5968d676bdeaa0fda4b6fbe6966120994ff3533862215de)
+-- 0020_dynamic_pricing_engine.sql
+-- Phase 06: Dynamic Printing Pricing Engine Schema Extensions, Cost Rules & Pricing Snapshots
+-- Preserves all Phase 01-05 tables and cleanly extends pricing, imposition, rate versioning, and snapshots.
+
+ALTER TABLE paper_rates
+  ADD COLUMN sheet_unit ENUM('inch', 'cm', 'mm') NOT NULL DEFAULT 'inch' AFTER sheet_height_inch,
+  ADD COLUMN purchase_unit ENUM('sheet', 'ream', 'kg', 'pack') NOT NULL DEFAULT 'sheet' AFTER sheet_unit,
+  ADD COLUMN sheets_per_ream SMALLINT UNSIGNED NULL AFTER purchase_unit,
+  ADD COLUMN conversion_factor DECIMAL(12,4) NOT NULL DEFAULT 1.0000 AFTER sheets_per_ream,
+  ADD COLUMN purchase_rate DECIMAL(12,4) NULL AFTER conversion_factor,
+  ADD COLUMN supplier_id BIGINT UNSIGNED NULL AFTER wastage_percent,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER effective_to,
+  ADD COLUMN created_by BIGINT UNSIGNED NULL AFTER notes,
+  ADD KEY idx_paper_rates_effective (is_active, effective_from, effective_to),
+  ADD CONSTRAINT fk_paper_rates_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_paper_rates_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE printing_machines
+  ADD COLUMN printing_technology ENUM('offset', 'digital', 'large_format', 'screen', 'uv', 'sublimation', 'other') NOT NULL DEFAULT 'offset' AFTER machine_type,
+  ADD COLUMN min_width_inch DECIMAL(8,3) NULL AFTER printing_technology,
+  ADD COLUMN min_height_inch DECIMAL(8,3) NULL AFTER min_width_inch,
+  ADD COLUMN supported_materials_json JSON NULL AFTER max_height_inch,
+  ADD COLUMN min_gsm SMALLINT UNSIGNED NULL AFTER supported_materials_json,
+  ADD COLUMN max_gsm SMALLINT UNSIGNED NULL AFTER min_gsm,
+  ADD COLUMN supported_colors_json JSON NULL AFTER max_gsm,
+  ADD COLUMN supported_sides_json JSON NULL AFTER supported_colors_json,
+  ADD COLUMN minimum_run_charge DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER plate_setup_cost,
+  ADD COLUMN hourly_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER minimum_run_charge,
+  ADD COLUMN capacity_per_hour INT UNSIGNED NULL AFTER hourly_rate,
+  ADD COLUMN wastage_percent DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER capacity_per_hour,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER wastage_percent;
+
+ALTER TABLE printing_rates
+  ADD COLUMN printing_technology ENUM('offset', 'digital', 'large_format', 'screen', 'uv', 'sublimation', 'other') NOT NULL DEFAULT 'offset' AFTER machine_id,
+  ADD COLUMN rate_basis ENUM('per_sheet', 'per_impression', 'per_side', 'per_color', 'per_page', 'per_unit', 'per_sqft', 'per_sqm', 'per_run', 'per_hour', 'flat_setup') NOT NULL DEFAULT 'per_impression' AFTER side_mode,
+  ADD COLUMN material_type VARCHAR(80) NULL AFTER rate_basis,
+  ADD COLUMN paper_type_id BIGINT UNSIGNED NULL AFTER material_type,
+  ADD COLUMN min_gsm SMALLINT UNSIGNED NULL AFTER paper_type_id,
+  ADD COLUMN max_gsm SMALLINT UNSIGNED NULL AFTER min_gsm,
+  ADD COLUMN min_quantity INT UNSIGNED NOT NULL DEFAULT 1 AFTER max_gsm,
+  ADD COLUMN max_quantity INT UNSIGNED NULL AFTER min_quantity,
+  ADD COLUMN category_id BIGINT UNSIGNED NULL AFTER max_quantity,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER category_id,
+  ADD COLUMN rate_amount DECIMAL(12,4) NOT NULL DEFAULT 0.0000 AFTER rate_per_impression,
+  ADD COLUMN setup_charge DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER labor_cost_per_batch,
+  ADD COLUMN effective_from DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER setup_charge,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN priority INT NOT NULL DEFAULT 100 AFTER effective_to,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER priority,
+  ADD KEY idx_print_rates_scope (is_active, printing_technology, product_id, category_id, min_quantity),
+  ADD CONSTRAINT fk_print_rates_paper_type FOREIGN KEY (paper_type_id) REFERENCES paper_types (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_print_rates_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_print_rates_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL;
+
+ALTER TABLE finishing_rates
+  MODIFY COLUMN charge_basis ENUM('per_unit', 'per_sheet', 'per_page', 'per_side', 'per_sqft', 'per_sqm', 'flat_batch', 'fixed_setup') NOT NULL DEFAULT 'per_unit',
+  ADD COLUMN setup_charge DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER minimum_charge,
+  ADD COLUMN wastage_percent DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER setup_charge,
+  ADD COLUMN effective_from DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER is_active,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER effective_to,
+  ADD KEY idx_finishing_rates_effective (finishing_option_id, is_active, effective_from, effective_to);
+
+ALTER TABLE pricing_rules
+  MODIFY COLUMN product_id BIGINT UNSIGNED NULL,
+  ADD COLUMN category_id BIGINT UNSIGNED NULL AFTER product_id,
+  ADD COLUMN description TEXT NULL AFTER rule_name,
+  ADD COLUMN pricing_method ENUM(
+    'fixed',
+    'per_unit',
+    'quantity_based',
+    'quantity_tier',
+    'per_sheet',
+    'per_page',
+    'dimension_based',
+    'area_based',
+    'material_based',
+    'paper_consumption',
+    'printing_side_based',
+    'color_based',
+    'production_setup',
+    'finishing_based',
+    'manual_quote',
+    'hybrid'
+  ) NOT NULL DEFAULT 'hybrid' AFTER formula_type,
+  ADD COLUMN selling_strategy ENUM('fixed_profit', 'markup_percent', 'gross_margin_percent') NOT NULL DEFAULT 'markup_percent' AFTER wastage_percent,
+  ADD COLUMN fixed_profit_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER profit_margin_percent,
+  ADD COLUMN minimum_selling_price DECIMAL(12,2) NULL AFTER fixed_profit_amount,
+  ADD COLUMN below_cost_protection TINYINT(1) NOT NULL DEFAULT 1 AFTER minimum_selling_price,
+  ADD COLUMN rounding_mode ENUM('none', 'nearest_1', 'nearest_5', 'nearest_10', 'ceil_1', 'decimal_2') NOT NULL DEFAULT 'nearest_1' AFTER urgent_surcharge_percent,
+  ADD COLUMN tax_rate_id BIGINT UNSIGNED NULL AFTER rounding_mode,
+  ADD COLUMN is_tax_exempt TINYINT(1) NOT NULL DEFAULT 0 AFTER tax_rate_id,
+  ADD COLUMN imposition_config_json JSON NULL AFTER is_tax_exempt,
+  ADD COLUMN conditions_json JSON NULL AFTER imposition_config_json,
+  ADD COLUMN components_json JSON NULL AFTER conditions_json,
+  ADD COLUMN priority INT NOT NULL DEFAULT 100 AFTER components_json,
+  ADD COLUMN version_status ENUM('draft', 'published', 'scheduled', 'retired') NOT NULL DEFAULT 'draft' AFTER active_version_number,
+  ADD COLUMN effective_from DATETIME NULL AFTER version_status,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD KEY idx_pricing_rules_category_status (category_id, version_status, is_active),
+  ADD CONSTRAINT fk_pricing_rules_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_pricing_rules_tax_rate FOREIGN KEY (tax_rate_id) REFERENCES tax_rates (id) ON DELETE SET NULL;
+
+ALTER TABLE pricing_rule_versions
+  ADD COLUMN version_status ENUM('draft', 'published', 'scheduled', 'retired') NOT NULL DEFAULT 'published' AFTER rule_snapshot_json,
+  ADD COLUMN effective_from DATETIME NULL AFTER version_status,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN change_notes VARCHAR(500) NULL AFTER effective_to;
+
+ALTER TABLE quantity_tiers
+  MODIFY COLUMN pricing_rule_id BIGINT UNSIGNED NULL,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER pricing_rule_id,
+  ADD COLUMN category_id BIGINT UNSIGNED NULL AFTER product_id,
+  ADD COLUMN calculation_mode ENUM('single_tier', 'graduated', 'rate_replacement') NOT NULL DEFAULT 'single_tier' AFTER max_quantity,
+  ADD COLUMN fixed_discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER discount_percent,
+  ADD COLUMN effective_from DATETIME NULL AFTER fixed_discount_amount,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER effective_to,
+  ADD KEY idx_qty_tiers_scope (is_active, product_id, category_id, min_quantity),
+  ADD CONSTRAINT fk_qty_tiers_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  ADD CONSTRAINT fk_qty_tiers_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE;
+
+ALTER TABLE tax_rates
+  ADD COLUMN effective_from DATETIME NULL AFTER is_active,
+  ADD COLUMN effective_to DATETIME NULL AFTER effective_from,
+  ADD COLUMN calculation_order SMALLINT UNSIGNED NOT NULL DEFAULT 10 AFTER effective_to,
+  ADD KEY idx_tax_rates_active_order (is_active, calculation_order);
+
+ALTER TABLE discounts
+  ADD COLUMN scope ENUM('quantity', 'product', 'category', 'customer_group', 'promotional') NOT NULL DEFAULT 'product' AFTER discount_value,
+  ADD COLUMN customer_group_id BIGINT UNSIGNED NULL AFTER category_id,
+  ADD COLUMN min_purchase_amount DECIMAL(12,2) NULL AFTER customer_group_id,
+  ADD COLUMN max_discount_amount DECIMAL(12,2) NULL AFTER min_purchase_amount,
+  ADD COLUMN stack_mode ENUM('stackable', 'exclusive') NOT NULL DEFAULT 'exclusive' AFTER max_discount_amount,
+  ADD COLUMN priority INT NOT NULL DEFAULT 100 AFTER stack_mode,
+  ADD KEY idx_discounts_scope (is_active, scope, starts_at, ends_at),
+  ADD CONSTRAINT fk_discounts_cust_group FOREIGN KEY (customer_group_id) REFERENCES customer_groups (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS additional_production_costs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  cost_code VARCHAR(64) NOT NULL,
+  name_en VARCHAR(150) NOT NULL,
+  name_bn VARCHAR(150) NOT NULL,
+  cost_category ENUM('design', 'artwork_prep', 'plate_prep', 'machine_setup', 'labor', 'packaging', 'outsourced', 'handling', 'urgent', 'other') NOT NULL DEFAULT 'other',
+  calculation_basis ENUM('fixed', 'per_unit', 'per_sheet', 'percentage_of_cost') NOT NULL DEFAULT 'fixed',
+  applicability ENUM('always', 'conditional', 'optional') NOT NULL DEFAULT 'optional',
+  amount_or_rate DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+  product_id BIGINT UNSIGNED NULL,
+  category_id BIGINT UNSIGNED NULL,
+  is_customer_visible TINYINT(1) NOT NULL DEFAULT 0,
+  is_internal_cost TINYINT(1) NOT NULL DEFAULT 1,
+  effective_from DATETIME NULL,
+  effective_to DATETIME NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_add_prod_cost_code (cost_code),
+  KEY idx_add_prod_cost_scope (is_active, cost_category, product_id, category_id),
+  CONSTRAINT fk_add_prod_cost_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_add_prod_cost_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pricing_snapshots (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  snapshot_uuid CHAR(36) NOT NULL,
+  product_id BIGINT UNSIGNED NOT NULL,
+  product_version INT UNSIGNED NOT NULL DEFAULT 1,
+  pricing_rule_id BIGINT UNSIGNED NULL,
+  rule_version_number INT UNSIGNED NULL,
+  pricing_method VARCHAR(48) NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  dimensions_json JSON NULL,
+  selected_options_json JSON NOT NULL,
+  rate_versions_json JSON NULL,
+  public_breakdown_json JSON NOT NULL,
+  internal_cost_breakdown_json JSON NULL,
+  unit_price DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+  subtotal_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  charges_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  currency_code CHAR(3) NOT NULL DEFAULT 'BDT',
+  is_internal_calculation TINYINT(1) NOT NULL DEFAULT 0,
+  created_by BIGINT UNSIGNED NULL,
+  calculated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NULL,
+  integrity_hash CHAR(64) NOT NULL,
+  UNIQUE KEY uq_pricing_snapshot_uuid (snapshot_uuid),
+  KEY idx_pricing_snapshot_prod_time (product_id, calculated_at),
+  KEY idx_pricing_snapshot_expires (expires_at),
+  CONSTRAINT fk_pricing_snapshot_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_pricing_snapshot_rule FOREIGN KEY (pricing_rule_id) REFERENCES pricing_rules (id) ON DELETE SET NULL,
+  CONSTRAINT fk_pricing_snapshot_user FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0020', '0020_dynamic_pricing_engine.sql', 'b802c564e29536a4f5968d676bdeaa0fda4b6fbe6966120994ff3533862215de', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0021_cart_checkout_orders_quotations.sql (SHA-256: 85da82b12603fba1a2fa7029239daf666bd94ad4d2ed7712a3d3306a8ab0c843)
+-- 0021_cart_checkout_orders_quotations.sql
+-- Phase 07: Shopping Cart, Checkout, Bangladesh Addresses, Custom Quotations, Order Management & Advance Policies
+-- Preserves all Phase 01-06 tables and cleanly extends schema for transactional ordering and quotations.
+
+ALTER TABLE carts
+  ADD COLUMN cart_uuid CHAR(36) NULL AFTER id,
+  ADD COLUMN delivery_method_id BIGINT UNSIGNED NULL AFTER coupon_id,
+  ADD COLUMN delivery_zone_id BIGINT UNSIGNED NULL AFTER delivery_method_id,
+  ADD COLUMN discount_details_json JSON NULL AFTER discount_amount,
+  ADD COLUMN last_calculated_at DATETIME NULL AFTER expires_at,
+  ADD UNIQUE KEY uq_carts_uuid (cart_uuid),
+  ADD CONSTRAINT fk_carts_del_method FOREIGN KEY (delivery_method_id) REFERENCES delivery_methods (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_carts_del_zone FOREIGN KEY (delivery_zone_id) REFERENCES delivery_zones (id) ON DELETE SET NULL;
+
+ALTER TABLE cart_items
+  ADD COLUMN spec_hash CHAR(64) NOT NULL DEFAULT '' AFTER height_inch,
+  ADD COLUMN pricing_method VARCHAR(48) NOT NULL DEFAULT 'hybrid' AFTER spec_hash,
+  ADD COLUMN pricing_rule_version INT UNSIGNED NULL AFTER pricing_method,
+  ADD COLUMN discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER unit_price,
+  ADD COLUMN tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER discount_amount,
+  ADD COLUMN is_manual_quote TINYINT(1) NOT NULL DEFAULT 0 AFTER line_total,
+  ADD COLUMN pricing_status VARCHAR(32) NOT NULL DEFAULT 'calculated' AFTER is_manual_quote,
+  ADD COLUMN price_valid_until DATETIME NULL AFTER pricing_status,
+  ADD COLUMN currency_code CHAR(3) NOT NULL DEFAULT 'BDT' AFTER price_valid_until,
+  ADD COLUMN is_urgent TINYINT(1) NOT NULL DEFAULT 0 AFTER currency_code,
+  ADD COLUMN include_design_service TINYINT(1) NOT NULL DEFAULT 0 AFTER is_urgent,
+  ADD COLUMN side_mode VARCHAR(24) NOT NULL DEFAULT 'double_side' AFTER include_design_service,
+  ADD COLUMN pricing_snapshot_uuid CHAR(36) NULL AFTER side_mode,
+  ADD KEY idx_cart_items_hash (cart_id, product_id, spec_hash);
+
+ALTER TABLE coupons
+  ADD COLUMN scope ENUM('all_orders', 'product', 'category', 'customer_group') NOT NULL DEFAULT 'all_orders' AFTER description,
+  ADD COLUMN applicable_product_ids_json JSON NULL AFTER scope,
+  ADD COLUMN applicable_category_ids_json JSON NULL AFTER applicable_product_ids_json,
+  ADD COLUMN applicable_group_ids_json JSON NULL AFTER applicable_category_ids_json,
+  ADD COLUMN per_customer_limit INT UNSIGNED NULL AFTER usage_limit,
+  ADD COLUMN stack_mode ENUM('stackable', 'exclusive') NOT NULL DEFAULT 'exclusive' AFTER per_customer_limit,
+  ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active,
+  ADD COLUMN created_by BIGINT UNSIGNED NULL AFTER is_archived,
+  ADD KEY idx_coupons_active_dates (is_active, is_archived, starts_at, expires_at),
+  ADD CONSTRAINT fk_coupons_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE customer_addresses
+  ADD COLUMN company_name VARCHAR(191) NULL AFTER recipient_phone,
+  ADD COLUMN alternative_phone VARCHAR(30) NULL AFTER company_name,
+  ADD COLUMN division VARCHAR(80) NULL AFTER address_line_2,
+  ADD COLUMN upazila_thana VARCHAR(120) NULL AFTER district,
+  ADD COLUMN delivery_instructions VARCHAR(500) NULL AFTER postal_code,
+  ADD COLUMN is_default_billing TINYINT(1) NOT NULL DEFAULT 0 AFTER is_default,
+  ADD COLUMN is_default_delivery TINYINT(1) NOT NULL DEFAULT 0 AFTER is_default_billing;
+
+ALTER TABLE custom_quotes
+  ADD COLUMN company_name VARCHAR(191) NULL AFTER contact_email,
+  ADD COLUMN category_id BIGINT UNSIGNED NULL AFTER company_name,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER category_id,
+  ADD COLUMN active_version_number INT UNSIGNED NOT NULL DEFAULT 1 AFTER status,
+  ADD COLUMN delivery_method_id BIGINT UNSIGNED NULL AFTER tax_amount,
+  ADD COLUMN delivery_zone_id BIGINT UNSIGNED NULL AFTER delivery_method_id,
+  ADD COLUMN delivery_charge DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER delivery_zone_id,
+  ADD COLUMN required_advance_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER total_amount,
+  ADD COLUMN payment_terms VARCHAR(500) NULL AFTER required_advance_amount,
+  ADD COLUMN terms_text TEXT NULL AFTER payment_terms,
+  ADD COLUMN revision_notes TEXT NULL AFTER notes,
+  ADD COLUMN customer_decision_note VARCHAR(500) NULL AFTER revision_notes,
+  ADD COLUMN accepted_at DATETIME NULL AFTER customer_decision_note,
+  ADD COLUMN accepted_version INT UNSIGNED NULL AFTER accepted_at,
+  ADD COLUMN converted_order_id BIGINT UNSIGNED NULL AFTER accepted_version,
+  ADD KEY idx_quotes_assigned (assigned_to, status),
+  ADD KEY idx_quotes_converted_order (converted_order_id),
+  ADD CONSTRAINT fk_quotes_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_quotes_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_quotes_del_method FOREIGN KEY (delivery_method_id) REFERENCES delivery_methods (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_quotes_del_zone FOREIGN KEY (delivery_zone_id) REFERENCES delivery_zones (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_quotes_converted_order FOREIGN KEY (converted_order_id) REFERENCES orders (id) ON DELETE SET NULL;
+
+ALTER TABLE custom_quote_items
+  ADD COLUMN sku_snapshot VARCHAR(64) NULL AFTER product_id,
+  ADD COLUMN product_variant_id BIGINT UNSIGNED NULL AFTER sku_snapshot,
+  ADD COLUMN width_inch DECIMAL(8,3) NULL AFTER quantity,
+  ADD COLUMN height_inch DECIMAL(8,3) NULL AFTER width_inch,
+  ADD COLUMN pricing_method VARCHAR(48) NOT NULL DEFAULT 'manual_quote' AFTER height_inch,
+  ADD COLUMN internal_cost_snapshot_json JSON NULL AFTER pricing_snapshot_json,
+  ADD COLUMN discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER unit_price,
+  ADD COLUMN tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER discount_amount,
+  ADD COLUMN is_manual_override TINYINT(1) NOT NULL DEFAULT 0 AFTER line_total,
+  ADD CONSTRAINT fk_quote_items_variant FOREIGN KEY (product_variant_id) REFERENCES product_variants (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS custom_quote_versions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  quote_id BIGINT UNSIGNED NOT NULL,
+  version_number INT UNSIGNED NOT NULL,
+  status_at_version ENUM('requested', 'in_review', 'quoted', 'accepted', 'rejected', 'expired', 'converted') NOT NULL,
+  quote_snapshot_json JSON NOT NULL,
+  items_snapshot_json JSON NOT NULL,
+  subtotal_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  delivery_charge DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  required_advance_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  valid_until DATE NULL,
+  terms_text TEXT NULL,
+  change_summary VARCHAR(500) NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_quote_ver_num (quote_id, version_number),
+  CONSTRAINT fk_quote_ver_quote FOREIGN KEY (quote_id) REFERENCES custom_quotes (id) ON DELETE CASCADE,
+  CONSTRAINT fk_quote_ver_user FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS custom_quote_attachments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  quote_id BIGINT UNSIGNED NOT NULL,
+  original_filename VARCHAR(255) NOT NULL,
+  stored_filename VARCHAR(180) NOT NULL,
+  relative_path VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(120) NOT NULL,
+  file_size_bytes BIGINT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  uploaded_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_quote_att_quote (quote_id),
+  CONSTRAINT fk_quote_att_quote FOREIGN KEY (quote_id) REFERENCES custom_quotes (id) ON DELETE CASCADE,
+  CONSTRAINT fk_quote_att_user FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE orders
+  ADD COLUMN idempotency_key VARCHAR(128) NULL AFTER tracking_id,
+  ADD COLUMN order_channel ENUM('website', 'walk_in', 'telephone', 'whatsapp', 'corporate', 'institutional') NOT NULL DEFAULT 'website' AFTER order_source,
+  ADD COLUMN coupon_code_snapshot VARCHAR(64) NULL AFTER coupon_id,
+  ADD COLUMN delivery_method_id BIGINT UNSIGNED NULL AFTER coupon_code_snapshot,
+  ADD COLUMN delivery_zone_id BIGINT UNSIGNED NULL AFTER delivery_method_id,
+  ADD COLUMN payment_method_id BIGINT UNSIGNED NULL AFTER delivery_zone_id,
+  ADD COLUMN tax_rate_snapshot_json JSON NULL AFTER tax_amount,
+  ADD COLUMN required_advance_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER due_amount,
+  ADD COLUMN advance_policy_snapshot_json JSON NULL AFTER required_advance_amount,
+  ADD COLUMN is_guest_order_confirmed TINYINT(1) NOT NULL DEFAULT 0 AFTER is_guest_order,
+  ADD COLUMN requires_artwork TINYINT(1) NOT NULL DEFAULT 0 AFTER is_guest_order_confirmed,
+  ADD COLUMN artwork_status_contract VARCHAR(32) NOT NULL DEFAULT 'not_required' AFTER requires_artwork,
+  ADD COLUMN production_status_contract VARCHAR(32) NOT NULL DEFAULT 'not_started' AFTER artwork_status_contract,
+  ADD COLUMN delivery_status_contract VARCHAR(32) NOT NULL DEFAULT 'pending' AFTER production_status_contract,
+  ADD COLUMN terms_accepted_at DATETIME NULL AFTER expected_delivery_date,
+  ADD COLUMN created_by BIGINT UNSIGNED NULL AFTER completed_at,
+  ADD UNIQUE KEY uq_orders_idempotency (customer_id, idempotency_key),
+  ADD KEY idx_orders_channel (order_channel, created_at),
+  ADD CONSTRAINT fk_orders_del_method FOREIGN KEY (delivery_method_id) REFERENCES delivery_methods (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_orders_del_zone FOREIGN KEY (delivery_zone_id) REFERENCES delivery_zones (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_orders_pay_method FOREIGN KEY (payment_method_id) REFERENCES payment_methods (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_orders_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE order_items
+  ADD COLUMN sku_snapshot VARCHAR(64) NULL AFTER product_variant_id,
+  ADD COLUMN pricing_method VARCHAR(48) NOT NULL DEFAULT 'hybrid' AFTER sku_snapshot,
+  ADD COLUMN pricing_rule_version INT UNSIGNED NULL AFTER pricing_method,
+  ADD COLUMN spec_hash CHAR(64) NOT NULL DEFAULT '' AFTER height_inch,
+  ADD COLUMN subtotal_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER unit_price,
+  ADD COLUMN artwork_requirements_json JSON NULL AFTER spec_snapshot_json,
+  ADD COLUMN internal_cost_snapshot_json JSON NULL AFTER pricing_snapshot_json;
+
+ALTER TABLE order_cancellations
+  ADD COLUMN requested_by BIGINT UNSIGNED NULL AFTER order_id,
+  ADD COLUMN requested_by_role ENUM('customer', 'staff') NOT NULL DEFAULT 'staff' AFTER requested_by,
+  ADD COLUMN status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'approved' AFTER refund_required,
+  ADD COLUMN reviewed_by BIGINT UNSIGNED NULL AFTER status,
+  ADD COLUMN reviewed_at DATETIME NULL AFTER reviewed_by,
+  ADD COLUMN decision_note VARCHAR(500) NULL AFTER reviewed_at,
+  ADD CONSTRAINT fk_order_cancel_req_by FOREIGN KEY (requested_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_order_cancel_rev_by FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS coupon_redemptions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  coupon_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  customer_id BIGINT UNSIGNED NULL,
+  user_id BIGINT UNSIGNED NULL,
+  discount_applied DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  status ENUM('reserved', 'redeemed', 'released') NOT NULL DEFAULT 'redeemed',
+  redeemed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  released_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_coupon_redemp_order (coupon_id, order_id),
+  KEY idx_coupon_redemp_cust (coupon_id, customer_id, status),
+  CONSTRAINT fk_coupon_redemp_coupon FOREIGN KEY (coupon_id) REFERENCES coupons (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_coupon_redemp_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_coupon_redemp_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE SET NULL,
+  CONSTRAINT fk_coupon_redemp_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS checkout_idempotency_keys (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NULL,
+  idempotency_key VARCHAR(128) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  status ENUM('in_progress', 'completed', 'failed') NOT NULL DEFAULT 'in_progress',
+  order_id BIGINT UNSIGNED NULL,
+  response_json JSON NULL,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_chk_idem_cust_key (customer_id, idempotency_key),
+  KEY idx_chk_idem_expires (expires_at),
+  CONSTRAINT fk_chk_idem_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_chk_idem_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS advance_payment_policies (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  policy_name VARCHAR(150) NOT NULL,
+  product_id BIGINT UNSIGNED NULL,
+  category_id BIGINT UNSIGNED NULL,
+  customer_group_id BIGINT UNSIGNED NULL,
+  advance_type ENUM('none', 'fixed', 'percentage', 'full') NOT NULL DEFAULT 'none',
+  advance_value DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  min_order_amount DECIMAL(12,2) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  priority INT NOT NULL DEFAULT 100,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_adv_policy_scope (is_active, priority, product_id, category_id, customer_group_id),
+  CONSTRAINT fk_adv_policy_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_adv_policy_cat FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE,
+  CONSTRAINT fk_adv_policy_grp FOREIGN KEY (customer_group_id) REFERENCES customer_groups (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0021', '0021_cart_checkout_orders_quotations.sql', '85da82b12603fba1a2fa7029239daf666bd94ad4d2ed7712a3d3306a8ab0c843', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0022_artwork_management_workflow.sql (SHA-256: 117688b1440628061a367b254175e0268978c5a9e7cd2430d4b53c4ce2cbbb9a)
+-- 0022_artwork_management_workflow.sql
+-- Phase 08: Complete Artwork Management, Design Requests, Prepress Review, Versioning & Customer Approval Workflow
+-- Preserves all Phase 01-07 tables, preserves the exact 6 artwork_stages, and adds structured artwork lifecycle tables.
+
+ALTER TABLE design_requests
+  ADD COLUMN request_number VARCHAR(40) NULL AFTER id,
+  ADD COLUMN customer_id BIGINT UNSIGNED NULL AFTER order_item_id,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER customer_id,
+  ADD COLUMN workflow_type ENUM('customer_upload', 'design_service', 'artwork_reuse', 'artwork_modification') NOT NULL DEFAULT 'customer_upload' AFTER assigned_designer_id,
+  ADD COLUMN priority ENUM('low', 'normal', 'high', 'urgent') NOT NULL DEFAULT 'normal' AFTER current_stage_key,
+  ADD COLUMN title VARCHAR(180) NULL AFTER priority,
+  ADD COLUMN design_category VARCHAR(120) NULL AFTER title,
+  ADD COLUMN design_brief_json JSON NULL AFTER instructions,
+  ADD COLUMN artwork_requirements_snapshot_json JSON NULL AFTER design_brief_json,
+  ADD COLUMN reused_from_order_file_id BIGINT UNSIGNED NULL AFTER artwork_requirements_snapshot_json,
+  ADD COLUMN current_version_number INT UNSIGNED NOT NULL DEFAULT 0 AFTER reused_from_order_file_id,
+  ADD COLUMN active_proof_version_id BIGINT UNSIGNED NULL AFTER current_version_number,
+  ADD COLUMN approved_version_id BIGINT UNSIGNED NULL AFTER active_proof_version_id,
+  ADD COLUMN production_file_version_id BIGINT UNSIGNED NULL AFTER approved_version_id,
+  ADD COLUMN prepress_status ENUM('pending', 'in_review', 'passed', 'passed_with_warnings', 'failed', 'correction_required') NOT NULL DEFAULT 'pending' AFTER production_file_version_id,
+  ADD COLUMN is_production_ready TINYINT(1) NOT NULL DEFAULT 0 AFTER prepress_status,
+  ADD COLUMN production_released_at DATETIME NULL AFTER is_production_ready,
+  ADD COLUMN production_released_by BIGINT UNSIGNED NULL AFTER production_released_at,
+  ADD COLUMN assigned_by BIGINT UNSIGNED NULL AFTER assigned_designer_id,
+  ADD COLUMN assigned_at DATETIME NULL AFTER assigned_by,
+  ADD COLUMN designer_accepted_at DATETIME NULL AFTER assigned_at,
+  ADD COLUMN requested_completion_date DATE NULL AFTER due_at,
+  ADD COLUMN revision_due_at DATETIME NULL AFTER requested_completion_date,
+  ADD COLUMN actual_completed_at DATETIME NULL AFTER revision_due_at,
+  ADD COLUMN revision_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER actual_completed_at,
+  ADD COLUMN included_revision_limit INT UNSIGNED NOT NULL DEFAULT 2 AFTER revision_count,
+  ADD COLUMN is_on_hold TINYINT(1) NOT NULL DEFAULT 0 AFTER included_revision_limit,
+  ADD COLUMN hold_reason VARCHAR(500) NULL AFTER is_on_hold,
+  ADD COLUMN internal_notes TEXT NULL AFTER hold_reason,
+  ADD UNIQUE KEY uq_design_req_number (request_number),
+  ADD UNIQUE KEY uq_design_req_order_item (order_id, order_item_id),
+  ADD KEY idx_design_req_stage_prio (current_stage_key, priority, due_at),
+  ADD KEY idx_design_req_customer (customer_id),
+  ADD KEY idx_design_req_prepress (prepress_status, is_production_ready),
+  ADD CONSTRAINT fk_design_req_customer FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_design_req_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_design_req_assigned_by FOREIGN KEY (assigned_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_design_req_released_by FOREIGN KEY (production_released_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS artwork_versions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  design_request_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NOT NULL,
+  version_number INT UNSIGNED NOT NULL,
+  version_type ENUM('customer_upload', 'designer_source', 'proof_submission', 'revised_proof', 'production_master') NOT NULL,
+  status ENUM('draft', 'submitted', 'under_review', 'awaiting_customer_approval', 'revision_requested', 'approved', 'superseded', 'withdrawn', 'production_ready') NOT NULL DEFAULT 'submitted',
+  is_immutable TINYINT(1) NOT NULL DEFAULT 1,
+  is_superseded TINYINT(1) NOT NULL DEFAULT 0,
+  is_withdrawn TINYINT(1) NOT NULL DEFAULT 0,
+  withdrawn_reason VARCHAR(500) NULL,
+  withdrawn_by BIGINT UNSIGNED NULL,
+  withdrawn_at DATETIME NULL,
+  author_user_id BIGINT UNSIGNED NULL,
+  comments TEXT NULL,
+  approval_instructions TEXT NULL,
+  is_customer_visible TINYINT(1) NOT NULL DEFAULT 1,
+  primary_file_id BIGINT UNSIGNED NULL,
+  primary_file_checksum CHAR(64) NULL,
+  prepress_review_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_art_ver_req_num (design_request_id, version_number),
+  KEY idx_art_ver_order (order_id, order_item_id),
+  KEY idx_art_ver_status (design_request_id, status),
+  CONSTRAINT fk_art_ver_req FOREIGN KEY (design_request_id) REFERENCES design_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_ver_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_ver_item FOREIGN KEY (order_item_id) REFERENCES order_items (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_ver_author FOREIGN KEY (author_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_art_ver_withdrawn_by FOREIGN KEY (withdrawn_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE order_files
+  ADD COLUMN file_uuid CHAR(36) NULL AFTER id,
+  ADD COLUMN artwork_version_id BIGINT UNSIGNED NULL AFTER design_request_id,
+  ADD COLUMN stored_filename VARCHAR(255) NULL AFTER original_filename,
+  ADD COLUMN file_extension VARCHAR(16) NULL AFTER stored_filename,
+  ADD COLUMN file_category ENUM('print_ready', 'editable_source', 'reference_image', 'supporting_doc', 'proof_file', 'production_file') NOT NULL DEFAULT 'print_ready' AFTER file_role,
+  ADD COLUMN artwork_component ENUM('front_side', 'back_side', 'book_cover', 'inner_pages', 'packaging_dieline', 'reference_image', 'logo_asset', 'print_ready_file', 'mockup', 'separation_ref', 'other') NOT NULL DEFAULT 'print_ready_file' AFTER file_category,
+  ADD COLUMN description VARCHAR(500) NULL AFTER artwork_component,
+  ADD COLUMN validation_status ENUM('pending', 'valid_signature', 'warning', 'invalid') NOT NULL DEFAULT 'valid_signature' AFTER sha256_hash,
+  ADD COLUMN security_status ENUM('pending_review', 'verified_safe', 'quarantined', 'rejected') NOT NULL DEFAULT 'verified_safe' AFTER validation_status,
+  ADD COLUMN malware_scan_status ENUM('not_scanned', 'quarantined') NOT NULL DEFAULT 'not_scanned' AFTER security_status,
+  ADD COLUMN metadata_json JSON NULL AFTER malware_scan_status,
+  ADD COLUMN is_customer_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER version_number,
+  ADD COLUMN lifecycle_status ENUM('active', 'historical', 'archived', 'quarantined', 'temp_pending') NOT NULL DEFAULT 'active' AFTER is_active,
+  ADD COLUMN quarantined_reason VARCHAR(500) NULL AFTER lifecycle_status,
+  ADD COLUMN archived_at DATETIME NULL AFTER quarantined_reason,
+  ADD UNIQUE KEY uq_order_files_uuid (file_uuid),
+  ADD KEY idx_order_files_req_ver (design_request_id, artwork_version_id),
+  ADD KEY idx_order_files_lifecycle (lifecycle_status, security_status),
+  ADD CONSTRAINT fk_order_files_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS artwork_prepress_reviews (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  design_request_id BIGINT UNSIGNED NOT NULL,
+  artwork_version_id BIGINT UNSIGNED NOT NULL,
+  reviewer_user_id BIGINT UNSIGNED NULL,
+  review_decision ENUM('passed', 'passed_with_warnings', 'correction_required', 'failed') NOT NULL,
+  measured_width VARCHAR(64) NULL,
+  measured_height VARCHAR(64) NULL,
+  verified_resolution_dpi INT UNSIGNED NULL,
+  verified_color_mode VARCHAR(64) NULL,
+  verified_page_count INT UNSIGNED NULL,
+  bleed_verified ENUM('passed', 'failed', 'warning', 'not_applicable', 'unverified') NOT NULL DEFAULT 'unverified',
+  safe_area_verified ENUM('passed', 'failed', 'warning', 'not_applicable', 'unverified') NOT NULL DEFAULT 'unverified',
+  fonts_verified ENUM('passed', 'failed', 'warning', 'not_applicable', 'unverified') NOT NULL DEFAULT 'unverified',
+  checklist_items_json JSON NOT NULL,
+  rejection_reasons TEXT NULL,
+  warnings_summary TEXT NULL,
+  notes TEXT NULL,
+  reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_prepress_req_ver (design_request_id, artwork_version_id, reviewed_at),
+  CONSTRAINT fk_prepress_req FOREIGN KEY (design_request_id) REFERENCES design_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prepress_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prepress_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS artwork_feedback (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  design_request_id BIGINT UNSIGNED NOT NULL,
+  artwork_version_id BIGINT UNSIGNED NOT NULL,
+  author_user_id BIGINT UNSIGNED NULL,
+  author_role ENUM('customer', 'designer', 'staff') NOT NULL DEFAULT 'customer',
+  feedback_category ENUM('general', 'text_correction', 'color_correction', 'layout_correction', 'image_replacement', 'logo_correction', 'size_correction', 'content_update', 'other') NOT NULL DEFAULT 'general',
+  artwork_component VARCHAR(64) NULL,
+  page_number INT UNSIGNED NULL,
+  annotation_x_pct DECIMAL(5,2) NULL,
+  annotation_y_pct DECIMAL(5,2) NULL,
+  comment_text TEXT NOT NULL,
+  is_internal TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_art_feedback_req_ver (design_request_id, artwork_version_id, created_at),
+  CONSTRAINT fk_art_feedback_req FOREIGN KEY (design_request_id) REFERENCES design_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_feedback_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_feedback_author FOREIGN KEY (author_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE artwork_revision_requests
+  ADD COLUMN artwork_version_id BIGINT UNSIGNED NULL AFTER design_request_id,
+  ADD COLUMN revision_category VARCHAR(64) NULL AFTER order_file_id,
+  ADD COLUMN assigned_designer_id BIGINT UNSIGNED NULL AFTER requested_by,
+  MODIFY COLUMN status ENUM('open', 'in_review', 'accepted', 'in_progress', 'proof_submitted', 'addressed', 'closed') NOT NULL DEFAULT 'open',
+  ADD COLUMN accepted_at DATETIME NULL AFTER status,
+  ADD COLUMN resolution_notes TEXT NULL AFTER resolved_at,
+  ADD COLUMN resolved_version_id BIGINT UNSIGNED NULL AFTER resolution_notes,
+  ADD COLUMN is_chargeable TINYINT(1) NOT NULL DEFAULT 0 AFTER resolved_version_id,
+  ADD COLUMN additional_charge_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER is_chargeable,
+  ADD COLUMN order_adjustment_id BIGINT UNSIGNED NULL AFTER additional_charge_amount,
+  ADD KEY idx_art_rev_req_status (design_request_id, status),
+  ADD CONSTRAINT fk_art_rev_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_art_rev_designer FOREIGN KEY (assigned_designer_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_art_rev_res_ver FOREIGN KEY (resolved_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_art_rev_adj FOREIGN KEY (order_adjustment_id) REFERENCES order_adjustments (id) ON DELETE SET NULL;
+
+ALTER TABLE artwork_approvals
+  ADD COLUMN artwork_version_id BIGINT UNSIGNED NULL AFTER design_request_id,
+  ADD COLUMN approved_file_checksum CHAR(64) NULL AFTER order_file_id,
+  ADD COLUMN approval_channel ENUM('customer_portal', 'staff_in_person', 'staff_telephone', 'staff_email', 'staff_whatsapp', 'internal_technical') NOT NULL DEFAULT 'customer_portal' AFTER approval_scope,
+  ADD COLUMN approval_statement_version VARCHAR(32) NOT NULL DEFAULT 'v1.0' AFTER decision,
+  ADD COLUMN approval_statement_text TEXT NULL AFTER approval_statement_version,
+  ADD COLUMN evidence_reference VARCHAR(500) NULL AFTER comments,
+  ADD COLUMN recorded_by_staff_id BIGINT UNSIGNED NULL AFTER decided_by,
+  ADD COLUMN is_valid TINYINT(1) NOT NULL DEFAULT 1 AFTER decided_at,
+  ADD COLUMN invalidated_at DATETIME NULL AFTER is_valid,
+  ADD COLUMN invalidated_reason VARCHAR(500) NULL AFTER invalidated_at,
+  ADD COLUMN invalidated_by BIGINT UNSIGNED NULL AFTER invalidated_reason,
+  ADD KEY idx_art_appr_ver_valid (design_request_id, artwork_version_id, is_valid),
+  ADD CONSTRAINT fk_art_appr_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT fk_art_appr_staff FOREIGN KEY (recorded_by_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_art_appr_inv_by FOREIGN KEY (invalidated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE artwork_status_history
+  ADD COLUMN order_item_id BIGINT UNSIGNED NULL AFTER design_request_id,
+  ADD COLUMN artwork_version_id BIGINT UNSIGNED NULL AFTER to_stage_key,
+  ADD COLUMN is_customer_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER notes,
+  ADD COLUMN metadata_json JSON NULL AFTER is_customer_visible,
+  ADD KEY idx_art_hist_req_time (design_request_id, created_at),
+  ADD CONSTRAINT fk_art_hist_item FOREIGN KEY (order_item_id) REFERENCES order_items (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_art_hist_ver FOREIGN KEY (artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS artwork_designer_assignments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  design_request_id BIGINT UNSIGNED NOT NULL,
+  designer_user_id BIGINT UNSIGNED NULL,
+  assigned_by_user_id BIGINT UNSIGNED NULL,
+  action_type ENUM('assigned', 'reassigned', 'accepted', 'unassigned') NOT NULL,
+  priority ENUM('low', 'normal', 'high', 'urgent') NOT NULL DEFAULT 'normal',
+  due_at DATETIME NULL,
+  notes VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_art_assign_req (design_request_id, created_at),
+  KEY idx_art_assign_designer (designer_user_id, created_at),
+  CONSTRAINT fk_art_assign_req FOREIGN KEY (design_request_id) REFERENCES design_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_assign_designer FOREIGN KEY (designer_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_art_assign_by FOREIGN KEY (assigned_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS artwork_temp_uploads (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  upload_uuid CHAR(36) NOT NULL,
+  customer_id BIGINT UNSIGNED NULL,
+  user_id BIGINT UNSIGNED NULL,
+  guest_cart_token CHAR(64) NULL,
+  cart_item_id BIGINT UNSIGNED NULL,
+  original_filename VARCHAR(255) NOT NULL,
+  stored_filename VARCHAR(255) NOT NULL,
+  storage_relative_path VARCHAR(500) NOT NULL,
+  file_extension VARCHAR(16) NOT NULL,
+  mime_type VARCHAR(120) NOT NULL,
+  file_size_bytes BIGINT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  artwork_component VARCHAR(64) NOT NULL DEFAULT 'print_ready_file',
+  description VARCHAR(500) NULL,
+  metadata_json JSON NULL,
+  expires_at DATETIME NOT NULL,
+  finalized_order_file_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_art_temp_uuid (upload_uuid),
+  KEY idx_art_temp_cart (cart_item_id, guest_cart_token),
+  KEY idx_art_temp_exp (expires_at, finalized_order_file_id),
+  CONSTRAINT fk_art_temp_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_temp_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_art_temp_cart_item FOREIGN KEY (cart_item_id) REFERENCES cart_items (id) ON DELETE SET NULL,
+  CONSTRAINT fk_art_temp_final_file FOREIGN KEY (finalized_order_file_id) REFERENCES order_files (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS artwork_production_packages (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  design_request_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NOT NULL,
+  approved_artwork_version_id BIGINT UNSIGNED NOT NULL,
+  approval_id BIGINT UNSIGNED NOT NULL,
+  prepress_review_id BIGINT UNSIGNED NOT NULL,
+  production_version_id BIGINT UNSIGNED NULL,
+  package_status ENUM('preparing', 'ready', 'superseded', 'on_hold') NOT NULL DEFAULT 'ready',
+  primary_production_file_id BIGINT UNSIGNED NOT NULL,
+  production_file_checksum CHAR(64) NOT NULL,
+  file_ids_json JSON NOT NULL,
+  prepress_notes TEXT NULL,
+  material_spec_summary TEXT NULL,
+  finishing_summary TEXT NULL,
+  prepared_by BIGINT UNSIGNED NOT NULL,
+  prepared_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  released_by BIGINT UNSIGNED NULL,
+  released_at DATETIME NULL,
+  KEY idx_art_prod_pkg_req (design_request_id, package_status),
+  KEY idx_art_prod_pkg_order (order_id, order_item_id),
+  CONSTRAINT fk_art_prod_pkg_req FOREIGN KEY (design_request_id) REFERENCES design_requests (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_item FOREIGN KEY (order_item_id) REFERENCES order_items (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_app_ver FOREIGN KEY (approved_artwork_version_id) REFERENCES artwork_versions (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_approval FOREIGN KEY (approval_id) REFERENCES artwork_approvals (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_prepress FOREIGN KEY (prepress_review_id) REFERENCES artwork_prepress_reviews (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_prod_ver FOREIGN KEY (production_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  CONSTRAINT fk_art_prod_pkg_file FOREIGN KEY (primary_production_file_id) REFERENCES order_files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_prep_by FOREIGN KEY (prepared_by) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_art_prod_pkg_rel_by FOREIGN KEY (released_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0022', '0022_artwork_management_workflow.sql', '117688b1440628061a367b254175e0268978c5a9e7cd2430d4b53c4ce2cbbb9a', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0023_erp_dashboard_customers_crm.sql (SHA-256: 49e30dabb7b9575f51ddbfab63961619bce66a3cceab75d0a7842ae0bb3845c9)
+-- 0023_erp_dashboard_customers_crm.sql
+-- Phase 09: Admin ERP Dashboard, Customer Management, Corporate Contacts, CRM Inquiries,
+-- Follow-ups, Communications, Service Issues, Private Customer Documents & Credit Control Foundation.
+-- Zero duplicate identity systems: extends existing customers, customer_groups, customer_addresses, customer_notes.
+
+CREATE TABLE IF NOT EXISTS customer_classifications (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  classification_key VARCHAR(64) NOT NULL,
+  name_en VARCHAR(120) NOT NULL,
+  name_bn VARCHAR(120) NOT NULL,
+  description_en VARCHAR(300) NULL,
+  description_bn VARCHAR(300) NULL,
+  base_type ENUM('individual', 'business') NOT NULL DEFAULT 'business',
+  is_system TINYINT(1) NOT NULL DEFAULT 1,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cust_class_key (classification_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE customer_groups
+  ADD COLUMN description VARCHAR(500) NULL AFTER name_bn,
+  ADD COLUMN pricing_eligibility TINYINT(1) NOT NULL DEFAULT 1 AFTER default_discount_percent,
+  ADD COLUMN discount_eligibility TINYINT(1) NOT NULL DEFAULT 1 AFTER pricing_eligibility,
+  ADD COLUMN payment_term_type ENUM('advance_required', 'full_payment_required', 'partial_advance', 'payment_on_delivery', 'approved_credit') NOT NULL DEFAULT 'advance_required' AFTER discount_eligibility,
+  ADD COLUMN payment_due_days SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER payment_term_type,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER payment_due_days,
+  ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active,
+  ADD COLUMN created_by BIGINT UNSIGNED NULL AFTER is_archived,
+  ADD COLUMN updated_by BIGINT UNSIGNED NULL AFTER created_by,
+  ADD KEY idx_cust_groups_active (is_active, is_archived),
+  ADD CONSTRAINT fk_cust_groups_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_cust_groups_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE customers
+  MODIFY COLUMN status ENUM('active', 'inactive', 'restricted', 'blocked', 'archived') NOT NULL DEFAULT 'active',
+  ADD COLUMN classification_id BIGINT UNSIGNED NULL AFTER customer_type,
+  ADD COLUMN contact_person VARCHAR(150) NULL AFTER company_name,
+  ADD COLUMN department VARCHAR(120) NULL AFTER contact_person,
+  ADD COLUMN designation VARCHAR(120) NULL AFTER department,
+  ADD COLUMN customer_source ENUM('website', 'walk_in', 'telephone', 'whatsapp', 'email', 'referral', 'corporate', 'institutional', 'admin_manual') NOT NULL DEFAULT 'website' AFTER customer_group_id,
+  ADD COLUMN assigned_sales_executive_id BIGINT UNSIGNED NULL AFTER customer_source,
+  ADD COLUMN preferred_language ENUM('en', 'bn') NOT NULL DEFAULT 'en' AFTER whatsapp_number,
+  ADD COLUMN preferred_channel ENUM('phone', 'whatsapp', 'email', 'in_person', 'portal') NOT NULL DEFAULT 'phone' AFTER preferred_language,
+  ADD COLUMN business_registration_no VARCHAR(100) NULL AFTER tax_bin_tin,
+  ADD COLUMN requires_po_reference TINYINT(1) NOT NULL DEFAULT 0 AFTER business_registration_no,
+  ADD COLUMN payment_term_type ENUM('advance_required', 'full_payment_required', 'partial_advance', 'payment_on_delivery', 'approved_credit') NOT NULL DEFAULT 'advance_required' AFTER requires_po_reference,
+  ADD COLUMN payment_due_days SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER payment_term_type,
+  ADD COLUMN payment_conditions VARCHAR(500) NULL AFTER payment_due_days,
+  ADD COLUMN credit_eligible TINYINT(1) NOT NULL DEFAULT 0 AFTER payment_conditions,
+  ADD COLUMN credit_status ENUM('not_applicable', 'pending_review', 'approved', 'restricted', 'suspended') NOT NULL DEFAULT 'not_applicable' AFTER credit_limit,
+  ADD COLUMN credit_approval_reference VARCHAR(120) NULL AFTER credit_status,
+  ADD COLUMN credit_approved_by BIGINT UNSIGNED NULL AFTER credit_approval_reference,
+  ADD COLUMN credit_approved_at DATETIME NULL AFTER credit_approved_by,
+  ADD COLUMN credit_restriction_reason VARCHAR(500) NULL AFTER credit_approved_at,
+  ADD COLUMN printing_preferences_json JSON NULL AFTER opening_balance,
+  ADD COLUMN internal_notes_summary VARCHAR(500) NULL AFTER printing_preferences_json,
+  ADD COLUMN status_reason VARCHAR(500) NULL AFTER status,
+  ADD COLUMN archived_at DATETIME NULL AFTER deleted_at,
+  ADD COLUMN archived_by BIGINT UNSIGNED NULL AFTER archived_at,
+  ADD COLUMN created_by BIGINT UNSIGNED NULL AFTER archived_by,
+  ADD COLUMN updated_by BIGINT UNSIGNED NULL AFTER created_by,
+  ADD KEY idx_customers_sales_exec (assigned_sales_executive_id, status),
+  ADD KEY idx_customers_email (email),
+  ADD KEY idx_customers_created (created_at),
+  ADD KEY idx_customers_class (classification_id),
+  ADD CONSTRAINT fk_customers_classification FOREIGN KEY (classification_id) REFERENCES customer_classifications (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_customers_sales_exec FOREIGN KEY (assigned_sales_executive_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_customers_credit_by FOREIGN KEY (credit_approved_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_customers_archived_by FOREIGN KEY (archived_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_customers_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_customers_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE customer_addresses
+  ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER is_default_delivery,
+  ADD KEY idx_cust_addr_active (customer_id, is_archived);
+
+ALTER TABLE customer_notes
+  ADD COLUMN note_category ENUM('general', 'sales', 'communication', 'printing_preference', 'internal_service', 'follow_up') NOT NULL DEFAULT 'general' AFTER created_by,
+  ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER is_internal,
+  ADD COLUMN updated_by BIGINT UNSIGNED NULL AFTER is_archived,
+  ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at,
+  ADD KEY idx_cust_notes_cat (customer_id, note_category, is_archived),
+  ADD CONSTRAINT fk_cust_notes_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS customer_contacts (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  contact_role ENUM('primary', 'billing', 'delivery', 'procurement', 'executive', 'other') NOT NULL DEFAULT 'other',
+  full_name VARCHAR(150) NOT NULL,
+  department VARCHAR(120) NULL,
+  designation VARCHAR(120) NULL,
+  phone VARCHAR(30) NOT NULL,
+  alternate_phone VARCHAR(30) NULL,
+  email VARCHAR(191) NULL,
+  whatsapp_number VARCHAR(30) NULL,
+  is_primary TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  notes VARCHAR(500) NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_cust_contacts_customer (customer_id, is_active),
+  CONSTRAINT fk_cust_contacts_customer FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_contacts_user FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_assignment_history (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  previous_sales_executive_id BIGINT UNSIGNED NULL,
+  new_sales_executive_id BIGINT UNSIGNED NULL,
+  assigned_by BIGINT UNSIGNED NULL,
+  assignment_reason VARCHAR(500) NULL,
+  assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_cust_assign_cust (customer_id, assigned_at),
+  KEY idx_cust_assign_exec (new_sales_executive_id, assigned_at),
+  CONSTRAINT fk_cust_assign_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_assign_prev FOREIGN KEY (previous_sales_executive_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_assign_new FOREIGN KEY (new_sales_executive_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_assign_by FOREIGN KEY (assigned_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_special_pricing (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NULL,
+  customer_group_id BIGINT UNSIGNED NULL,
+  product_id BIGINT UNSIGNED NULL,
+  category_id BIGINT UNSIGNED NULL,
+  arrangement_type ENUM('contract_discount', 'special_quote_terms', 'group_pricing', 'rate_eligibility') NOT NULL DEFAULT 'contract_discount',
+  title VARCHAR(180) NOT NULL,
+  discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  special_terms VARCHAR(500) NULL,
+  effective_from DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  effective_to DATETIME NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  approved_by BIGINT UNSIGNED NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_cust_sp_price_scope (is_active, customer_id, customer_group_id, effective_from, effective_to),
+  CONSTRAINT fk_cust_sp_customer FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_sp_group FOREIGN KEY (customer_group_id) REFERENCES customer_groups (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_sp_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_sp_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_sp_approved_by FOREIGN KEY (approved_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_sp_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_inquiries (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  inquiry_number VARCHAR(40) NOT NULL,
+  customer_id BIGINT UNSIGNED NULL,
+  prospect_name VARCHAR(160) NOT NULL,
+  prospect_phone VARCHAR(30) NOT NULL,
+  prospect_email VARCHAR(191) NULL,
+  company_name VARCHAR(191) NULL,
+  inquiry_source ENUM('website_contact', 'telephone', 'whatsapp', 'walk_in', 'email', 'referral', 'existing_customer') NOT NULL DEFAULT 'telephone',
+  subject VARCHAR(200) NOT NULL,
+  printing_requirements TEXT NOT NULL,
+  category_id BIGINT UNSIGNED NULL,
+  estimated_quantity INT UNSIGNED NULL,
+  expected_completion_date DATE NULL,
+  assigned_sales_executive_id BIGINT UNSIGNED NULL,
+  status ENUM('new', 'contacted', 'qualified', 'quoted', 'won', 'lost', 'closed') NOT NULL DEFAULT 'new',
+  follow_up_date DATE NULL,
+  converted_quote_id BIGINT UNSIGNED NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cust_inquiry_num (inquiry_number),
+  KEY idx_cust_inq_status (status, follow_up_date),
+  KEY idx_cust_inq_exec (assigned_sales_executive_id, status),
+  KEY idx_cust_inq_cust (customer_id),
+  CONSTRAINT fk_cust_inq_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_inq_cat FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_inq_exec FOREIGN KEY (assigned_sales_executive_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_inq_quote FOREIGN KEY (converted_quote_id) REFERENCES custom_quotes (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_inq_created FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_communications (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  inquiry_id BIGINT UNSIGNED NULL,
+  quote_id BIGINT UNSIGNED NULL,
+  order_id BIGINT UNSIGNED NULL,
+  channel ENUM('telephone', 'in_person', 'email', 'whatsapp', 'website_inquiry', 'quotation_discussion', 'order_update', 'artwork_discussion', 'follow_up') NOT NULL DEFAULT 'telephone',
+  direction ENUM('inbound', 'outbound', 'internal_summary') NOT NULL DEFAULT 'outbound',
+  subject VARCHAR(200) NOT NULL,
+  summary TEXT NOT NULL,
+  communication_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  follow_up_required TINYINT(1) NOT NULL DEFAULT 0,
+  next_follow_up_at DATETIME NULL,
+  staff_user_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_cust_comm_cust (customer_id, communication_at),
+  KEY idx_cust_comm_staff (staff_user_id, communication_at),
+  CONSTRAINT fk_cust_comm_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_comm_inq FOREIGN KEY (inquiry_id) REFERENCES customer_inquiries (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_comm_quote FOREIGN KEY (quote_id) REFERENCES custom_quotes (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_comm_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_comm_staff FOREIGN KEY (staff_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_follow_ups (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  inquiry_id BIGINT UNSIGNED NULL,
+  quote_id BIGINT UNSIGNED NULL,
+  order_id BIGINT UNSIGNED NULL,
+  assigned_staff_id BIGINT UNSIGNED NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  follow_up_date DATE NOT NULL,
+  follow_up_time TIME NULL,
+  due_at DATETIME NOT NULL,
+  priority ENUM('low', 'normal', 'high', 'urgent') NOT NULL DEFAULT 'normal',
+  instructions TEXT NULL,
+  status ENUM('pending', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+  completion_notes TEXT NULL,
+  completed_by BIGINT UNSIGNED NULL,
+  completed_at DATETIME NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_cust_fu_status_due (status, due_at),
+  KEY idx_cust_fu_staff (assigned_staff_id, status, due_at),
+  KEY idx_cust_fu_cust (customer_id, status),
+  CONSTRAINT fk_cust_fu_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_fu_inq FOREIGN KEY (inquiry_id) REFERENCES customer_inquiries (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_fu_quote FOREIGN KEY (quote_id) REFERENCES custom_quotes (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_fu_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_fu_staff FOREIGN KEY (assigned_staff_id) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cust_fu_completed_by FOREIGN KEY (completed_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_fu_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_documents (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  document_uuid CHAR(36) NOT NULL,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  document_category ENUM('purchase_order', 'business_registration', 'customer_agreement', 'pricing_agreement', 'tax_registration', 'printing_requirement', 'other') NOT NULL DEFAULT 'other',
+  title VARCHAR(180) NOT NULL,
+  original_filename VARCHAR(255) NOT NULL,
+  stored_filename VARCHAR(180) NOT NULL,
+  relative_path VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(120) NOT NULL,
+  file_size_bytes BIGINT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  notes VARCHAR(500) NULL,
+  is_archived TINYINT(1) NOT NULL DEFAULT 0,
+  uploaded_by BIGINT UNSIGNED NULL,
+  archived_by BIGINT UNSIGNED NULL,
+  archived_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cust_doc_uuid (document_uuid),
+  KEY idx_cust_doc_cust (customer_id, is_archived, created_at),
+  CONSTRAINT fk_cust_doc_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_doc_uploaded FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_doc_archived FOREIGN KEY (archived_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_service_issues (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  issue_number VARCHAR(40) NOT NULL,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NULL,
+  category ENUM('order_inquiry', 'printing_quality', 'artwork_concern', 'delivery_concern', 'payment_inquiry', 'quotation_inquiry', 'product_specification', 'other') NOT NULL DEFAULT 'order_inquiry',
+  subject VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  priority ENUM('low', 'normal', 'high', 'urgent') NOT NULL DEFAULT 'normal',
+  assigned_staff_id BIGINT UNSIGNED NULL,
+  status ENUM('open', 'in_progress', 'awaiting_customer', 'resolved', 'closed') NOT NULL DEFAULT 'open',
+  resolution_notes TEXT NULL,
+  resolved_by BIGINT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cust_issue_num (issue_number),
+  KEY idx_cust_issue_status (status, priority, created_at),
+  KEY idx_cust_issue_cust (customer_id),
+  CONSTRAINT fk_cust_issue_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_issue_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_issue_staff FOREIGN KEY (assigned_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_issue_resolved_by FOREIGN KEY (resolved_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_issue_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_account_link_audit (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  previous_user_id BIGINT UNSIGNED NULL,
+  new_user_id BIGINT UNSIGNED NULL,
+  link_action ENUM('linked', 'unlinked', 'invitation_sent') NOT NULL,
+  verification_method VARCHAR(80) NOT NULL,
+  notes VARCHAR(500) NULL,
+  performed_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_cust_link_cust (customer_id, created_at),
+  CONSTRAINT fk_cust_link_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cust_link_prev FOREIGN KEY (previous_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_link_new FOREIGN KEY (new_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_cust_link_by FOREIGN KEY (performed_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0023', '0023_erp_dashboard_customers_crm.sql', '49e30dabb7b9575f51ddbfab63961619bce66a3cceab75d0a7842ae0bb3845c9', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0024_production_management_workflow.sql (SHA-256: c3b7152ff7cf832564f53361c3f644ee2d6059a27c5f36f35f082fe141adff8a)
+-- 0024_production_management_workflow.sql
+-- Phase 10: Complete Commercial Printing Production Management, Job Cards, Routing,
+-- Machine Scheduling, Material Planning, Quality Control, Rework, Wastage, Packaging & Delivery Handover.
+-- Preserves all Phase 01-09 tables, all 10 production_stages, and extends printing_machines & production tables.
+
+ALTER TABLE printing_machines
+  ADD COLUMN machine_category ENUM(
+    'offset_press',
+    'digital_press',
+    'large_format_printer',
+    'cutting_machine',
+    'lamination_machine',
+    'binding_machine',
+    'die_cutting_machine',
+    'packaging_equipment',
+    'other'
+  ) NOT NULL DEFAULT 'offset_press' AFTER machine_type,
+  ADD COLUMN capacity_unit VARCHAR(40) NOT NULL DEFAULT 'impressions_per_hour' AFTER capacity_per_hour,
+  ADD COLUMN setup_duration_minutes INT UNSIGNED NOT NULL DEFAULT 15 AFTER capacity_unit,
+  ADD COLUMN operating_status ENUM(
+    'available',
+    'scheduled',
+    'in_operation',
+    'temporarily_unavailable',
+    'under_maintenance',
+    'out_of_service'
+  ) NOT NULL DEFAULT 'available' AFTER is_active,
+  ADD COLUMN operating_hours_json JSON NULL AFTER operating_status,
+  ADD COLUMN operating_instructions TEXT NULL AFTER notes,
+  ADD COLUMN maintenance_notes VARCHAR(500) NULL AFTER operating_instructions,
+  ADD COLUMN updated_by BIGINT UNSIGNED NULL AFTER maintenance_notes,
+  ADD KEY idx_machines_status_cat (operating_status, machine_category, is_active),
+  ADD CONSTRAINT fk_machines_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS machine_availability_windows (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  machine_id BIGINT UNSIGNED NOT NULL,
+  window_type ENUM('maintenance', 'downtime', 'unavailable', 'available_override') NOT NULL DEFAULT 'downtime',
+  reason_code ENUM(
+    'machine_breakdown',
+    'material_shortage',
+    'power_interruption',
+    'artwork_correction',
+    'staff_unavailability',
+    'maintenance',
+    'quality_issue',
+    'order_hold',
+    'other'
+  ) NOT NULL DEFAULT 'maintenance',
+  job_card_id BIGINT UNSIGNED NULL,
+  starts_at DATETIME NOT NULL,
+  ends_at DATETIME NULL,
+  duration_minutes INT UNSIGNED NULL,
+  notes VARCHAR(500) NOT NULL,
+  resolution_notes VARCHAR(500) NULL,
+  status ENUM('scheduled', 'active', 'resolved', 'cancelled') NOT NULL DEFAULT 'active',
+  reported_by BIGINT UNSIGNED NULL,
+  resolved_by BIGINT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_mach_avail_window (machine_id, status, starts_at, ends_at),
+  CONSTRAINT fk_mach_avail_machine FOREIGN KEY (machine_id) REFERENCES printing_machines (id) ON DELETE CASCADE,
+  CONSTRAINT fk_mach_avail_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE SET NULL,
+  CONSTRAINT fk_mach_avail_rep FOREIGN KEY (reported_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_mach_avail_res FOREIGN KEY (resolved_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE production_jobs
+  MODIFY COLUMN priority ENUM('normal', 'high', 'urgent', 'scheduled', 'on_hold') NOT NULL DEFAULT 'normal',
+  MODIFY COLUMN status ENUM(
+    'draft_plan',
+    'queued',
+    'released',
+    'in_progress',
+    'on_hold',
+    'awaiting_qc',
+    'rework_required',
+    'completed',
+    'cancelled'
+  ) NOT NULL DEFAULT 'queued',
+  ADD COLUMN job_number VARCHAR(40) NULL AFTER id,
+  ADD COLUMN idempotency_key VARCHAR(128) NULL AFTER job_number,
+  ADD COLUMN order_item_id BIGINT UNSIGNED NULL AFTER order_id,
+  ADD COLUMN customer_id BIGINT UNSIGNED NULL AFTER order_item_id,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER customer_id,
+  ADD COLUMN job_type ENUM('standard', 'partial_batch', 'rework', 'reprint', 'outsourced') NOT NULL DEFAULT 'standard' AFTER product_id,
+  ADD COLUMN parent_production_job_id BIGINT UNSIGNED NULL AFTER job_type,
+  ADD COLUMN batch_label VARCHAR(80) NULL AFTER parent_production_job_id,
+  ADD COLUMN required_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER batch_label,
+  ADD COLUMN planned_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER required_quantity,
+  ADD COLUMN printing_method VARCHAR(64) NULL AFTER planned_quantity,
+  ADD COLUMN assigned_manager_id BIGINT UNSIGNED NULL AFTER printing_method,
+  ADD COLUMN production_release_eligible TINYINT(1) NOT NULL DEFAULT 0 AFTER status,
+  ADD COLUMN eligibility_snapshot_json JSON NULL AFTER production_release_eligible,
+  ADD COLUMN blocking_reason VARCHAR(500) NULL AFTER eligibility_snapshot_json,
+  ADD COLUMN priority_reason VARCHAR(500) NULL AFTER priority,
+  ADD COLUMN hold_reason_code VARCHAR(64) NULL AFTER blocking_reason,
+  ADD COLUMN hold_reason VARCHAR(500) NULL AFTER hold_reason_code,
+  ADD COLUMN held_by BIGINT UNSIGNED NULL AFTER hold_reason,
+  ADD COLUMN held_at DATETIME NULL AFTER held_by,
+  ADD COLUMN resumed_by BIGINT UNSIGNED NULL AFTER held_at,
+  ADD COLUMN resumed_at DATETIME NULL AFTER resumed_by,
+  ADD COLUMN released_by BIGINT UNSIGNED NULL AFTER resumed_at,
+  ADD COLUMN released_at DATETIME NULL AFTER released_by,
+  ADD COLUMN completed_by BIGINT UNSIGNED NULL AFTER released_at,
+  ADD COLUMN completed_at DATETIME NULL AFTER completed_by,
+  ADD COLUMN handover_ready TINYINT(1) NOT NULL DEFAULT 0 AFTER completed_at,
+  ADD COLUMN handover_confirmed_at DATETIME NULL AFTER handover_ready,
+  ADD COLUMN handover_confirmed_by BIGINT UNSIGNED NULL AFTER handover_confirmed_at,
+  ADD COLUMN handover_notes VARCHAR(500) NULL AFTER handover_confirmed_by,
+  ADD UNIQUE KEY uq_prod_jobs_number (job_number),
+  ADD UNIQUE KEY uq_prod_jobs_idemp (order_id, idempotency_key),
+  ADD KEY idx_prod_jobs_item (order_item_id),
+  ADD KEY idx_prod_jobs_manager (assigned_manager_id, status),
+  ADD CONSTRAINT fk_prod_jobs_item FOREIGN KEY (order_item_id) REFERENCES order_items (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_parent FOREIGN KEY (parent_production_job_id) REFERENCES production_jobs (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_mgr FOREIGN KEY (assigned_manager_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_held_by FOREIGN KEY (held_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_resumed_by FOREIGN KEY (resumed_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_rel_by FOREIGN KEY (released_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_comp_by FOREIGN KEY (completed_by) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_jobs_hand_by FOREIGN KEY (handover_confirmed_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE job_cards
+  ADD COLUMN active_version_number INT UNSIGNED NOT NULL DEFAULT 1 AFTER job_card_number,
+  ADD COLUMN customer_id BIGINT UNSIGNED NULL AFTER order_item_id,
+  ADD COLUMN product_id BIGINT UNSIGNED NULL AFTER customer_id,
+  ADD COLUMN sku_snapshot VARCHAR(64) NULL AFTER product_id,
+  ADD COLUMN product_name_en_snapshot VARCHAR(180) NULL AFTER sku_snapshot,
+  ADD COLUMN product_name_bn_snapshot VARCHAR(180) NULL AFTER product_name_en_snapshot,
+  ADD COLUMN finished_dimensions VARCHAR(80) NULL AFTER product_name_bn_snapshot,
+  ADD COLUMN paper_type_name VARCHAR(120) NULL AFTER paper_spec_summary,
+  ADD COLUMN paper_gsm SMALLINT UNSIGNED NULL AFTER paper_type_name,
+  ADD COLUMN parent_sheet_dimensions VARCHAR(80) NULL AFTER paper_gsm,
+  ADD COLUMN printing_technology VARCHAR(64) NULL AFTER printing_spec_summary,
+  ADD COLUMN printing_colors VARCHAR(64) NULL AFTER printing_technology,
+  ADD COLUMN printing_sides VARCHAR(40) NULL AFTER printing_colors,
+  ADD COLUMN page_count INT UNSIGNED NULL AFTER printing_sides,
+  ADD COLUMN bleed_mm DECIMAL(6,2) NULL AFTER page_count,
+  ADD COLUMN imposition_summary_json JSON NULL AFTER bleed_mm,
+  ADD COLUMN plate_count_required INT UNSIGNED NULL AFTER imposition_summary_json,
+  ADD COLUMN finishing_instructions TEXT NULL AFTER plate_count_required,
+  ADD COLUMN packaging_instructions TEXT NULL AFTER finishing_instructions,
+  ADD COLUMN qc_requirements TEXT NULL AFTER packaging_instructions,
+  ADD COLUMN special_instructions TEXT NULL AFTER qc_requirements,
+  ADD COLUMN approved_artwork_version_id BIGINT UNSIGNED NULL AFTER artwork_reference,
+  ADD COLUMN production_package_id BIGINT UNSIGNED NULL AFTER approved_artwork_version_id,
+  ADD COLUMN production_file_ids_json JSON NULL AFTER production_package_id,
+  ADD COLUMN priority ENUM('normal', 'high', 'urgent', 'scheduled', 'on_hold') NOT NULL DEFAULT 'normal' AFTER current_stage_key,
+  ADD COLUMN quantity_processed INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_target,
+  ADD COLUMN quantity_accepted INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_processed,
+  ADD COLUMN quantity_rejected INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_accepted,
+  ADD COLUMN quantity_rework INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_rejected,
+  ADD COLUMN quantity_wasted INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_rework,
+  ADD COLUMN quantity_packaged INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_completed,
+  ADD COLUMN quantity_delivery_ready INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity_packaged,
+  ADD COLUMN is_on_hold TINYINT(1) NOT NULL DEFAULT 0 AFTER quantity_delivery_ready,
+  ADD COLUMN hold_reason_code VARCHAR(64) NULL AFTER is_on_hold,
+  ADD COLUMN hold_reason VARCHAR(500) NULL AFTER hold_reason_code,
+  ADD COLUMN qr_token VARCHAR(64) NULL AFTER hold_reason,
+  ADD COLUMN assigned_qc_staff_id BIGINT UNSIGNED NULL AFTER assigned_to,
+  ADD COLUMN assigned_packaging_staff_id BIGINT UNSIGNED NULL AFTER assigned_qc_staff_id,
+  ADD COLUMN spec_snapshot_json JSON NULL AFTER internal_notes,
+  ADD COLUMN planned_cost_json JSON NULL AFTER spec_snapshot_json,
+  ADD COLUMN recorded_cost_json JSON NULL AFTER planned_cost_json,
+  ADD COLUMN updated_by BIGINT UNSIGNED NULL AFTER recorded_cost_json,
+  ADD KEY idx_job_cards_job_stage (production_job_id, current_stage_key),
+  ADD KEY idx_job_cards_hold (is_on_hold, current_stage_key),
+  ADD CONSTRAINT fk_job_cards_cust FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_art_ver FOREIGN KEY (approved_artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_prod_pkg FOREIGN KEY (production_package_id) REFERENCES artwork_production_packages (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_qc_staff FOREIGN KEY (assigned_qc_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_pkg_staff FOREIGN KEY (assigned_packaging_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_job_cards_upd_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS job_card_versions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  version_number INT UNSIGNED NOT NULL,
+  change_type ENUM('initial', 'instruction_update', 'material_override', 'change_control', 'rework_update') NOT NULL DEFAULT 'initial',
+  change_reason VARCHAR(500) NULL,
+  snapshot_json JSON NOT NULL,
+  changed_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_jc_ver_num (job_card_id, version_number),
+  CONSTRAINT fk_jc_ver_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_jc_ver_user FOREIGN KEY (changed_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS production_routing_templates (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  template_code VARCHAR(64) NOT NULL,
+  category_id BIGINT UNSIGNED NULL,
+  product_id BIGINT UNSIGNED NULL,
+  printing_technology VARCHAR(48) NULL,
+  name_en VARCHAR(150) NOT NULL,
+  name_bn VARCHAR(150) NOT NULL,
+  operations_json JSON NOT NULL,
+  qc_checklist_json JSON NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_prod_route_tpl_code (template_code),
+  KEY idx_prod_route_tpl_scope (is_active, product_id, category_id, printing_technology),
+  CONSTRAINT fk_prod_route_cat FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+  CONSTRAINT fk_prod_route_prod FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_route_user FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE production_tasks
+  MODIFY COLUMN status ENUM(
+    'pending',
+    'ready',
+    'in_progress',
+    'paused',
+    'completed',
+    'blocked',
+    'on_hold',
+    'exception',
+    'cancelled'
+  ) NOT NULL DEFAULT 'pending',
+  ADD COLUMN operation_type VARCHAR(64) NOT NULL DEFAULT 'general' AFTER stage_key,
+  ADD COLUMN task_name_en VARCHAR(180) NOT NULL DEFAULT '' AFTER operation_type,
+  ADD COLUMN task_name_bn VARCHAR(180) NULL AFTER task_name_en,
+  ADD COLUMN sequence_order INT UNSIGNED NOT NULL DEFAULT 1 AFTER task_name_bn,
+  ADD COLUMN depends_on_task_id BIGINT UNSIGNED NULL AFTER sequence_order,
+  ADD COLUMN is_parallel_allowed TINYINT(1) NOT NULL DEFAULT 0 AFTER depends_on_task_id,
+  ADD COLUMN is_mandatory TINYINT(1) NOT NULL DEFAULT 1 AFTER is_parallel_allowed,
+  ADD COLUMN machine_id BIGINT UNSIGNED NULL AFTER assigned_staff_id,
+  ADD COLUMN planned_start DATETIME NULL AFTER status,
+  ADD COLUMN planned_end DATETIME NULL AFTER planned_start,
+  ADD COLUMN paused_at DATETIME NULL AFTER started_at,
+  ADD COLUMN actual_duration_seconds INT UNSIGNED NOT NULL DEFAULT 0 AFTER completed_at,
+  ADD COLUMN planned_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER actual_duration_seconds,
+  ADD COLUMN processed_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER planned_quantity,
+  ADD COLUMN accepted_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER processed_quantity,
+  ADD COLUMN rejected_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER accepted_quantity,
+  ADD COLUMN operation_details_json JSON NULL AFTER rejected_quantity,
+  ADD COLUMN completion_requirements VARCHAR(500) NULL AFTER notes,
+  ADD COLUMN exception_reason VARCHAR(500) NULL AFTER completion_requirements,
+  ADD COLUMN is_outsourced TINYINT(1) NOT NULL DEFAULT 0 AFTER exception_reason,
+  ADD COLUMN outsourced_supplier_name VARCHAR(180) NULL AFTER is_outsourced,
+  ADD COLUMN outsourced_expected_return DATE NULL AFTER outsourced_supplier_name,
+  ADD COLUMN outsourced_sent_qty INT UNSIGNED NULL AFTER outsourced_expected_return,
+  ADD COLUMN outsourced_received_qty INT UNSIGNED NULL AFTER outsourced_sent_qty,
+  ADD COLUMN outsourced_cost_estimate DECIMAL(12,2) NULL AFTER outsourced_received_qty,
+  ADD KEY idx_prod_tasks_seq (job_card_id, sequence_order),
+  ADD KEY idx_prod_tasks_machine (machine_id, status),
+  ADD CONSTRAINT fk_prod_tasks_dep FOREIGN KEY (depends_on_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_tasks_machine FOREIGN KEY (machine_id) REFERENCES printing_machines (id) ON DELETE SET NULL;
+
+ALTER TABLE production_schedules
+  MODIFY COLUMN machine_id BIGINT UNSIGNED NULL,
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER job_card_id,
+  ADD COLUMN assigned_staff_id BIGINT UNSIGNED NULL AFTER machine_id,
+  ADD COLUMN estimated_duration_minutes INT UNSIGNED NULL AFTER scheduled_end,
+  ADD COLUMN priority ENUM('normal', 'high', 'urgent', 'scheduled', 'on_hold') NOT NULL DEFAULT 'normal' AFTER estimated_duration_minutes,
+  ADD COLUMN schedule_status ENUM('scheduled', 'in_progress', 'completed', 'rescheduled', 'cancelled') NOT NULL DEFAULT 'scheduled' AFTER priority,
+  ADD COLUMN conflict_override_reason VARCHAR(500) NULL AFTER schedule_status,
+  ADD COLUMN conflict_override_by BIGINT UNSIGNED NULL AFTER conflict_override_reason,
+  ADD COLUMN notes VARCHAR(500) NULL AFTER conflict_override_by,
+  ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at,
+  ADD KEY idx_prod_sched_staff (assigned_staff_id, scheduled_start, scheduled_end),
+  ADD KEY idx_prod_sched_status (schedule_status, scheduled_start),
+  ADD CONSTRAINT fk_prod_sched_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE CASCADE,
+  ADD CONSTRAINT fk_prod_sched_staff FOREIGN KEY (assigned_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_sched_ovr_by FOREIGN KEY (conflict_override_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE production_material_requirements
+  MODIFY COLUMN inventory_item_id BIGINT UNSIGNED NULL,
+  ADD COLUMN material_code VARCHAR(64) NULL AFTER inventory_item_id,
+  ADD COLUMN material_name VARCHAR(180) NOT NULL DEFAULT '' AFTER material_code,
+  ADD COLUMN material_category ENUM(
+    'paper',
+    'cardstock',
+    'printing_material',
+    'ink',
+    'plate',
+    'lamination_film',
+    'binding_material',
+    'adhesive',
+    'packaging_material',
+    'other'
+  ) NOT NULL DEFAULT 'paper' AFTER material_name,
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER material_category,
+  ADD COLUMN measurement_unit_code VARCHAR(24) NOT NULL DEFAULT 'sheet' AFTER production_task_id,
+  ADD COLUMN net_required_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER measurement_unit_code,
+  ADD COLUMN planned_wastage_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER net_required_quantity,
+  ADD COLUMN setup_wastage_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER planned_wastage_quantity,
+  ADD COLUMN reserved_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER planned_quantity,
+  ADD COLUMN issued_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER reserved_quantity,
+  ADD COLUMN returned_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER consumed_quantity,
+  ADD COLUMN wasted_quantity DECIMAL(14,4) NOT NULL DEFAULT 0.0000 AFTER returned_quantity,
+  ADD COLUMN availability_status ENUM('verified_available', 'partially_available', 'unavailable', 'unverified') NOT NULL DEFAULT 'unverified' AFTER wasted_quantity,
+  ADD COLUMN source_calculation_ref VARCHAR(120) NULL AFTER availability_status,
+  ADD COLUMN imposition_override_json JSON NULL AFTER source_calculation_ref,
+  ADD COLUMN override_reason VARCHAR(500) NULL AFTER imposition_override_json,
+  ADD COLUMN overridden_by BIGINT UNSIGNED NULL AFTER override_reason,
+  ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at,
+  ADD KEY idx_prod_mat_card_cat (job_card_id, material_category),
+  ADD CONSTRAINT fk_prod_mat_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_mat_ovr_by FOREIGN KEY (overridden_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS production_material_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  material_requirement_id BIGINT UNSIGNED NOT NULL,
+  request_type ENUM(
+    'reserve',
+    'release_reservation',
+    'issue',
+    'additional_issue',
+    'return',
+    'consumption_confirm',
+    'wastage'
+  ) NOT NULL,
+  stock_movement_type_key VARCHAR(40) NOT NULL,
+  requested_quantity DECIMAL(14,4) NOT NULL,
+  measurement_unit_code VARCHAR(24) NOT NULL DEFAULT 'sheet',
+  status ENUM('requested', 'pending_phase_11_inventory', 'approved', 'rejected', 'cancelled') NOT NULL DEFAULT 'pending_phase_11_inventory',
+  notes VARCHAR(500) NULL,
+  requested_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_prod_mat_req_card (job_card_id, status),
+  CONSTRAINT fk_prod_mat_req_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_mat_req_item FOREIGN KEY (material_requirement_id) REFERENCES production_material_requirements (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_mat_req_type FOREIGN KEY (stock_movement_type_key) REFERENCES stock_movement_types (type_key) ON DELETE RESTRICT,
+  CONSTRAINT fk_prod_mat_req_user FOREIGN KEY (requested_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE production_logs
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER job_card_id,
+  ADD COLUMN machine_id BIGINT UNSIGNED NULL AFTER stage_key,
+  ADD COLUMN processed_quantity INT UNSIGNED NULL AFTER message,
+  ADD COLUMN accepted_quantity INT UNSIGNED NULL AFTER processed_quantity,
+  ADD COLUMN rejected_quantity INT UNSIGNED NULL AFTER accepted_quantity,
+  ADD COLUMN duration_seconds INT UNSIGNED NULL AFTER rejected_quantity,
+  ADD COLUMN metadata_json JSON NULL AFTER duration_seconds,
+  ADD COLUMN correction_of_log_id BIGINT UNSIGNED NULL AFTER metadata_json,
+  ADD COLUMN correction_reason VARCHAR(500) NULL AFTER correction_of_log_id,
+  ADD KEY idx_prod_logs_task (production_task_id, created_at),
+  ADD CONSTRAINT fk_prod_logs_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_logs_machine FOREIGN KEY (machine_id) REFERENCES printing_machines (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_prod_logs_corr FOREIGN KEY (correction_of_log_id) REFERENCES production_logs (id) ON DELETE SET NULL;
+
+ALTER TABLE quality_control_records
+  ADD COLUMN inspection_number VARCHAR(40) NULL AFTER id,
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER job_card_id,
+  ADD COLUMN batch_label VARCHAR(80) NULL AFTER production_task_id,
+  ADD COLUMN approved_artwork_version_id BIGINT UNSIGNED NULL AFTER inspector_id,
+  ADD COLUMN inspection_type ENUM('in_process', 'post_printing', 'post_finishing', 'final_quality', 'batch', 'rework') NOT NULL DEFAULT 'final_quality' AFTER approved_artwork_version_id,
+  ADD COLUMN inspected_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER result,
+  ADD COLUMN accepted_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER inspected_quantity,
+  ADD COLUMN rejected_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER accepted_quantity,
+  ADD COLUMN checklist_results_json JSON NULL AFTER defect_notes,
+  ADD COLUMN corrective_action TEXT NULL AFTER checklist_results_json,
+  ADD COLUMN status ENUM('draft', 'finalized') NOT NULL DEFAULT 'draft' AFTER corrective_action,
+  ADD COLUMN finalized_by BIGINT UNSIGNED NULL AFTER status,
+  ADD COLUMN finalized_at DATETIME NULL AFTER finalized_by,
+  ADD COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER inspected_at,
+  ADD UNIQUE KEY uq_qc_number (inspection_number),
+  ADD KEY idx_qc_card_status (job_card_id, status, inspection_type),
+  ADD CONSTRAINT fk_qc_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_qc_art_ver FOREIGN KEY (approved_artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_qc_final_by FOREIGN KEY (finalized_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS quality_defects (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  qc_record_id BIGINT UNSIGNED NOT NULL,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  production_task_id BIGINT UNSIGNED NULL,
+  defect_category VARCHAR(80) NOT NULL,
+  severity ENUM('minor', 'major', 'critical') NOT NULL DEFAULT 'major',
+  affected_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+  description TEXT NOT NULL,
+  recommended_action VARCHAR(500) NULL,
+  status ENUM('open', 'in_rework', 'resolved', 'accepted_with_concession') NOT NULL DEFAULT 'open',
+  reviewed_by BIGINT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_qc_defects_card (job_card_id, status, severity),
+  CONSTRAINT fk_qc_defects_qc FOREIGN KEY (qc_record_id) REFERENCES quality_control_records (id) ON DELETE CASCADE,
+  CONSTRAINT fk_qc_defects_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_qc_defects_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  CONSTRAINT fk_qc_defects_rev FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quality_inspection_evidence (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  evidence_uuid CHAR(36) NOT NULL,
+  qc_record_id BIGINT UNSIGNED NOT NULL,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  defect_id BIGINT UNSIGNED NULL,
+  evidence_type ENUM('inspection_photo', 'defect_photo', 'measurement_record', 'sample_ref', 'supporting_doc') NOT NULL DEFAULT 'inspection_photo',
+  original_filename VARCHAR(255) NOT NULL,
+  stored_filename VARCHAR(180) NOT NULL,
+  relative_path VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(120) NOT NULL,
+  file_size_bytes BIGINT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  notes VARCHAR(500) NULL,
+  uploaded_by BIGINT UNSIGNED NULL,
+  is_archived TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_qc_evid_uuid (evidence_uuid),
+  KEY idx_qc_evid_qc (qc_record_id, is_archived),
+  CONSTRAINT fk_qc_evid_qc FOREIGN KEY (qc_record_id) REFERENCES quality_control_records (id) ON DELETE CASCADE,
+  CONSTRAINT fk_qc_evid_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_qc_evid_defect FOREIGN KEY (defect_id) REFERENCES quality_defects (id) ON DELETE SET NULL,
+  CONSTRAINT fk_qc_evid_user FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE rework_records
+  ADD COLUMN rework_number VARCHAR(40) NULL AFTER id,
+  ADD COLUMN defect_id BIGINT UNSIGNED NULL AFTER qc_record_id,
+  ADD COLUMN affected_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER reason,
+  ADD COLUMN corrective_operations_json JSON NULL AFTER affected_quantity,
+  ADD COLUMN assigned_staff_id BIGINT UNSIGNED NULL AFTER status,
+  ADD COLUMN scheduled_start DATETIME NULL AFTER assigned_staff_id,
+  ADD COLUMN scheduled_end DATETIME NULL AFTER scheduled_start,
+  ADD COLUMN material_requirements_json JSON NULL AFTER scheduled_end,
+  ADD COLUMN rework_qc_record_id BIGINT UNSIGNED NULL AFTER material_requirements_json,
+  ADD COLUMN requires_artwork_reapproval TINYINT(1) NOT NULL DEFAULT 0 AFTER rework_qc_record_id,
+  ADD COLUMN rework_cost_estimate DECIMAL(12,2) NULL AFTER requires_artwork_reapproval,
+  ADD COLUMN resolution_notes TEXT NULL AFTER rework_cost_estimate,
+  ADD COLUMN resolved_by BIGINT UNSIGNED NULL AFTER resolved_at,
+  ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER resolved_by,
+  ADD UNIQUE KEY uq_rework_number (rework_number),
+  ADD KEY idx_rework_card_status (job_card_id, status),
+  ADD CONSTRAINT fk_rework_defect FOREIGN KEY (defect_id) REFERENCES quality_defects (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_rework_staff FOREIGN KEY (assigned_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_rework_qc_after FOREIGN KEY (rework_qc_record_id) REFERENCES quality_control_records (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_rework_res_by FOREIGN KEY (resolved_by) REFERENCES users (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS reprint_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  reprint_number VARCHAR(40) NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  production_job_id BIGINT UNSIGNED NOT NULL,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  reprint_category ENUM('internal_correction', 'quality_reprint', 'customer_additional', 'customer_spec_change') NOT NULL DEFAULT 'quality_reprint',
+  reason VARCHAR(500) NOT NULL,
+  reprint_quantity INT UNSIGNED NOT NULL,
+  approved_artwork_version_id BIGINT UNSIGNED NULL,
+  material_requirements_json JSON NULL,
+  estimated_cost DECIMAL(12,2) NULL,
+  customer_chargeable TINYINT(1) NOT NULL DEFAULT 0,
+  order_adjustment_id BIGINT UNSIGNED NULL,
+  status ENUM('requested', 'approved', 'rejected', 'job_created', 'completed') NOT NULL DEFAULT 'requested',
+  requested_by BIGINT UNSIGNED NULL,
+  approved_by BIGINT UNSIGNED NULL,
+  approved_at DATETIME NULL,
+  created_job_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_reprint_num (reprint_number),
+  KEY idx_reprint_order_status (order_id, status),
+  CONSTRAINT fk_reprint_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_reprint_job FOREIGN KEY (production_job_id) REFERENCES production_jobs (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_reprint_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_reprint_art_ver FOREIGN KEY (approved_artwork_version_id) REFERENCES artwork_versions (id) ON DELETE SET NULL,
+  CONSTRAINT fk_reprint_adj FOREIGN KEY (order_adjustment_id) REFERENCES order_adjustments (id) ON DELETE SET NULL,
+  CONSTRAINT fk_reprint_req_by FOREIGN KEY (requested_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_reprint_app_by FOREIGN KEY (approved_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_reprint_new_job FOREIGN KEY (created_job_id) REFERENCES production_jobs (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE wastage_records
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER job_card_id,
+  ADD COLUMN material_requirement_id BIGINT UNSIGNED NULL AFTER production_task_id,
+  ADD COLUMN wastage_type ENUM('setup', 'printing', 'material_defect', 'cutting', 'finishing', 'rejected_production', 'rework', 'other') NOT NULL DEFAULT 'printing' AFTER material_requirement_id,
+  ADD COLUMN is_planned TINYINT(1) NOT NULL DEFAULT 0 AFTER wastage_type,
+  ADD COLUMN measurement_unit_code VARCHAR(24) NOT NULL DEFAULT 'sheet' AFTER wastage_quantity,
+  ADD COLUMN reviewed_by BIGINT UNSIGNED NULL AFTER reported_by,
+  ADD COLUMN reviewed_at DATETIME NULL AFTER reviewed_by,
+  ADD COLUMN supporting_notes TEXT NULL AFTER reason,
+  ADD KEY idx_wastage_card_type (job_card_id, wastage_type, reported_at),
+  ADD CONSTRAINT fk_wastage_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_wastage_mat_req FOREIGN KEY (material_requirement_id) REFERENCES production_material_requirements (id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_wastage_rev_by FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL;
+
+ALTER TABLE production_status_history
+  ADD COLUMN production_task_id BIGINT UNSIGNED NULL AFTER job_card_id,
+  ADD COLUMN transition_reason VARCHAR(500) NULL AFTER changed_by,
+  ADD COLUMN quantity_snapshot_json JSON NULL AFTER notes,
+  ADD COLUMN is_customer_visible TINYINT(1) NOT NULL DEFAULT 1 AFTER quantity_snapshot_json,
+  ADD COLUMN metadata_json JSON NULL AFTER is_customer_visible,
+  ADD KEY idx_prod_hist_card_time (job_card_id, created_at),
+  ADD CONSTRAINT fk_prod_hist_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS production_packages (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  package_code VARCHAR(40) NOT NULL,
+  packaging_type VARCHAR(80) NOT NULL DEFAULT 'carton',
+  packaging_instructions TEXT NULL,
+  units_per_package INT UNSIGNED NOT NULL DEFAULT 1,
+  package_count INT UNSIGNED NOT NULL DEFAULT 1,
+  total_packaged_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+  length_cm DECIMAL(8,2) NULL,
+  width_cm DECIMAL(8,2) NULL,
+  height_cm DECIMAL(8,2) NULL,
+  weight_kg DECIMAL(8,3) NULL,
+  packaging_material_notes VARCHAR(500) NULL,
+  status ENUM('preparing', 'packaged', 'handover_ready') NOT NULL DEFAULT 'preparing',
+  packaged_by BIGINT UNSIGNED NULL,
+  packaged_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_prod_pkg_code (package_code),
+  KEY idx_prod_pkg_card (job_card_id, status),
+  CONSTRAINT fk_prod_pkg_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_prod_pkg_user FOREIGN KEY (packaged_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS production_staff_assignments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  production_task_id BIGINT UNSIGNED NULL,
+  assignment_role ENUM('production_manager', 'machine_operator', 'printing_staff', 'finishing_staff', 'quality_control', 'packaging_staff') NOT NULL,
+  previous_staff_id BIGINT UNSIGNED NULL,
+  assigned_staff_id BIGINT UNSIGNED NULL,
+  assigned_by BIGINT UNSIGNED NULL,
+  notes VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_prod_assign_card (job_card_id, created_at),
+  KEY idx_prod_assign_staff (assigned_staff_id, created_at),
+  CONSTRAINT fk_prod_assign_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_assign_task FOREIGN KEY (production_task_id) REFERENCES production_tasks (id) ON DELETE SET NULL,
+  CONSTRAINT fk_prod_assign_prev FOREIGN KEY (previous_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_prod_assign_new FOREIGN KEY (assigned_staff_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_prod_assign_by FOREIGN KEY (assigned_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS production_cost_records (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  cost_stage ENUM('quoted_estimated', 'planned', 'recorded_operational') NOT NULL DEFAULT 'planned',
+  cost_category ENUM('material', 'printing', 'machine_setup', 'machine_operating', 'labor', 'finishing', 'outsourced', 'packaging', 'wastage', 'rework') NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  amount DECIMAL(12,2) NULL,
+  valuation_status ENUM('calculated', 'manual_estimate', 'unavailable_pending_phase11', 'verified') NOT NULL DEFAULT 'calculated',
+  source_ref VARCHAR(120) NULL,
+  recorded_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_prod_cost_card (job_card_id, cost_stage, cost_category),
+  CONSTRAINT fk_prod_cost_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_cost_user FOREIGN KEY (recorded_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS production_change_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  job_card_id BIGINT UNSIGNED NOT NULL,
+  change_type ENUM(
+    'machine_reassignment',
+    'staff_reassignment',
+    'schedule_change',
+    'material_substitution',
+    'quantity_adjustment',
+    'finishing_adjustment',
+    'file_replacement'
+  ) NOT NULL,
+  previous_value_json JSON NULL,
+  requested_value_json JSON NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  requires_customer_reapproval TINYINT(1) NOT NULL DEFAULT 0,
+  status ENUM('applied', 'pending_approval', 'approved', 'rejected') NOT NULL DEFAULT 'applied',
+  requested_by BIGINT UNSIGNED NULL,
+  approved_by BIGINT UNSIGNED NULL,
+  approved_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_prod_chg_card (job_card_id, created_at),
+  CONSTRAINT fk_prod_chg_card FOREIGN KEY (job_card_id) REFERENCES job_cards (id) ON DELETE CASCADE,
+  CONSTRAINT fk_prod_chg_req_by FOREIGN KEY (requested_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_prod_chg_app_by FOREIGN KEY (approved_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0024', '0024_production_management_workflow.sql', 'c3b7152ff7cf832564f53361c3f644ee2d6059a27c5f36f35f082fe141adff8a', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
 -- >>> ESSENTIAL SEED: 0001_roles_and_permissions.sql (SHA-256: 35733b2a20554c855732cb010eaa3e6b80882157e7ff34b2c47f8784d2444831)
 -- 0001_roles_and_permissions.sql
 -- Essential Baseline Seeder: 11 Predefined Roles, Permissions & Role-Permission Mappings
@@ -2865,3 +4639,676 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
   'payments.view_own', 'notifications.view'
 ) WHERE r.role_key = 'customer';
 INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0005', '0005_granular_permissions.sql', 'd3d5bf035a2b4f592255bebfe09944b9d1b1a05b4c83125b0870b4860689783f', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0006_catalog_permissions_and_materials.sql (SHA-256: fda84f7f7b96c5789897eb03ef9e7c363860956c25b1d187cea69de4aa0afabb)
+-- 0006_catalog_permissions_and_materials.sql
+-- Phase 05: Granular Product & Category Permissions + Reusable Printing Configuration Definitions
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake products or prices.
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('products.publish', 'product_management', 'Publish & Unpublish Products', 'পণ্য প্রকাশ ও অপ্রকাশ', 'Publish validated products to storefront or unpublish'),
+  ('products.restore', 'product_management', 'Restore Archived Products', 'আর্কাইভকৃত পণ্য পুনরুদ্ধার', 'Restore archived products back to draft or inactive state'),
+  ('products.manage_images', 'product_management', 'Manage Product Images', 'পণ্যের ছবি পরিচালনা', 'Upload, reorder, set primary, and remove product gallery images'),
+  ('products.manage_specifications', 'product_management', 'Manage Printing Specifications', 'প্রিন্টিং স্পেসিফিকেশন পরিচালনা', 'Configure product printing dimensions, materials, and guidelines'),
+  ('products.manage_options', 'product_management', 'Manage Product Options & Rules', 'পণ্যের অপশন ও শর্ত পরিচালনা', 'Configure dynamic options, option values, and conditional visibility rules'),
+  ('products.manage_variants', 'product_management', 'Manage Product Variants', 'পণ্যের ভ্যারিয়েন্ট পরিচালনা', 'Create and maintain SKU variants and attribute combinations'),
+  ('categories.view', 'product_management', 'View Categories', 'ক্যাটাগরি দেখা', 'View hierarchical product categories and subcategories'),
+  ('categories.create', 'product_management', 'Create Categories', 'ক্যাটাগরি তৈরি', 'Create new categories and nested subcategories'),
+  ('categories.update', 'product_management', 'Edit Categories & Hierarchy', 'ক্যাটাগরি ও ক্রম সম্পাদনা', 'Edit category metadata, display order, visibility, and parent assignment'),
+  ('categories.archive', 'product_management', 'Archive & Restore Categories', 'ক্যাটাগরি আর্কাইভ ও পুনরুদ্ধার', 'Safely archive unused categories and restore archived categories'),
+  ('categories.manage_images', 'product_management', 'Manage Category Images', 'ক্যাটাগরির ছবি পরিচালনা', 'Upload and update category showcase images')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives full catalog & category management permissions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'products.publish', 'products.restore', 'products.manage_images',
+  'products.manage_specifications', 'products.manage_options', 'products.manage_variants',
+  'categories.view', 'categories.create', 'categories.update',
+  'categories.archive', 'categories.manage_images'
+) WHERE r.role_key = 'admin';
+
+-- Manager & Sales Executive receive read-only category view
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN ('categories.view')
+WHERE r.role_key IN ('manager', 'sales_executive', 'production_manager', 'customer');
+
+-- Designer can inspect product specs & upload/manage product images when authorized
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'products.view', 'categories.view', 'products.manage_images', 'products.manage_specifications'
+) WHERE r.role_key = 'designer';
+
+-- Reusable Printing Specification Definitions (No Fake Products)
+INSERT INTO product_specification_templates (spec_key, spec_group, label_en, label_bn, placeholder_en, placeholder_bn, sort_order, is_active) VALUES
+  ('finished_width', 'dimensions', 'Finished Width', 'প্রস্তুত প্রস্থ', 'e.g. 3.5 in / 8.5 in', 'যেমন ৩.৫ ইঞ্চি / ৮.৫ ইঞ্চি', 1, 1),
+  ('finished_height', 'dimensions', 'Finished Height', 'প্রস্তুত উচ্চতা', 'e.g. 2.0 in / 11.0 in', 'যেমন ২.০ ইঞ্চি / ১১.০ ইঞ্চি', 2, 1),
+  ('standard_paper_size', 'dimensions', 'Standard Paper Size', 'স্ট্যান্ডার্ড কাগজের মাপ', 'e.g. A4, A5, Royal, Demy', 'যেমন A4, A5, রয়্যাল, ডিমাই', 3, 1),
+  ('paper_type', 'paper_material', 'Paper / Material Type', 'কাগজ বা উপকরণের ধরন', 'e.g. Art Card, Art Paper, Kraft', 'যেমন আর্ট কার্ড, আর্ট পেপার, ক্রাফট', 4, 1),
+  ('paper_gsm', 'paper_material', 'Paper GSM Weight', 'কাগজের জিএসএম', 'e.g. 80 / 120 / 300 / 350 GSM', 'যেমন ৮০ / ১২০ / ৩০০ / ৩৫০ GSM', 5, 1),
+  ('printing_technology', 'printing', 'Printing Process', 'প্রিন্টিং প্রযুক্তি', 'e.g. CMYK Offset / Digital Press', 'যেমন CMYK অফসেট / ডিজিটাল প্রেস', 6, 1),
+  ('printing_sides', 'printing', 'Printing Sides', 'প্রিন্টের পাশ', 'e.g. Single-Sided or Double-Sided', 'যেমন একপাশ বা দুইপাশ', 7, 1),
+  ('color_mode', 'printing', 'Color Mode', 'কালার মোড', 'e.g. CMYK 4-Color / Monochrome', 'যেমন CMYK ৪-রং / সাদা-কালো', 8, 1),
+  ('bleed_requirements', 'artwork', 'Bleed Allowance', 'ব্লিড মাপ', 'e.g. 3 mm on all four edges', 'যেমন চারপাশে ৩ মিমি অতিরিক্ত', 9, 1),
+  ('safe_area_margin', 'artwork', 'Safe Area Margin', 'নিরাপদ মার্জিন', 'e.g. Keep text 4-5 mm inside trim', 'যেমন লেখা কাটিং লাইনের ৪-৫ মিমি ভেতরে', 10, 1),
+  ('resolution_dpi', 'artwork', 'Minimum Resolution', 'ন্যূনতম রেজোলিউশন', 'e.g. 300 DPI CMYK Print-Ready PDF', 'যেমন ৩০০ DPI CMYK প্রিন্ট-রেডি PDF', 11, 1),
+  ('page_count', 'dimensions', 'Page Count', 'পৃষ্ঠা সংখ্যা', 'e.g. 16 / 32 / Multiples of 4', 'যেমন ১৬ / ৩২ / ৪-এর গুণিতক', 12, 1),
+  ('binding_type', 'finishing', 'Binding Type', 'বাঁধাই ধরন', 'e.g. Saddle Stitch / Perfect Binding', 'যেমন স্যাডল স্টিচ / পারফেক্ট বাইন্ডিং', 13, 1),
+  ('folding_type', 'finishing', 'Folding Style', 'ভাঁজের ধরন', 'e.g. Bi-Fold / Tri-Fold / Z-Fold', 'যেমন বাই-ফোল্ড / ট্রাই-ফোল্ড', 14, 1),
+  ('lamination_type', 'finishing', 'Lamination / Coating', 'ল্যামিনেশন ও কোটিং', 'e.g. Matte / Gloss / Spot UV', 'যেমন ম্যাট / গ্লসি / স্পট ইউভি', 15, 1),
+  ('packaging_requirements', 'packaging', 'Packaging Standard', 'প্যাকেজিং মান', 'e.g. Shrink-wrapped in 100-piece bundles', 'যেমন প্রতি ১০০ পিসে শ্রিঙ্ক-র‍্যাপ', 16, 1)
+ON DUPLICATE KEY UPDATE
+  spec_group = VALUES(spec_group),
+  label_en = VALUES(label_en),
+  label_bn = VALUES(label_bn),
+  placeholder_en = VALUES(placeholder_en),
+  placeholder_bn = VALUES(placeholder_bn),
+  sort_order = VALUES(sort_order),
+  is_active = VALUES(is_active);
+
+-- Reusable Printing Paper Types (Configuration Definitions Only — Zero Fake Rates)
+INSERT INTO paper_types (code, name_en, name_bn, description, is_active) VALUES
+  ('art_paper', 'Art Paper', 'আর্ট পেপার', 'Coated gloss/matte paper for flyers, brochures, and magazines', 1),
+  ('art_card', 'Art Card', 'আর্ট কার্ড', 'Heavyweight coated card stock for business cards, covers, and boxes', 1),
+  ('offset_paper', 'Offset Paper', 'অফসেট কাগজ', 'Uncoated bright white sheet for letterheads, books, and pads', 1),
+  ('duplex_board', 'Duplex Board', 'ডুপ্লেক্স বোর্ড', 'Rigid packaging board for retail cartons and product boxes', 1),
+  ('kraft_paper', 'Kraft Paper', 'ক্রাফট পেপার', 'Eco-friendly brown kraft stock for bags, tags, and sleeves', 1),
+  ('ivory_card', 'Ivory Card', 'আইভরি কার্ড', 'Smooth uncoated premium card stock for invitations and stationery', 1),
+  ('adhesive_vinyl', 'Adhesive Vinyl / Sticker', 'আঠালো ভিনাইল ও স্টিকার', 'Self-adhesive indoor/outdoor sheet and label stock', 1)
+ON DUPLICATE KEY UPDATE
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description),
+  is_active = VALUES(is_active);
+
+-- Reusable Printing Finishing Options (Configuration Definitions Only — Zero Fake Rates)
+INSERT INTO finishing_options (code, category, name_en, name_bn, is_active) VALUES
+  ('no_lamination', 'lamination', 'No Lamination', 'ল্যামিনেশন ছাড়া', 1),
+  ('matte_lamination', 'lamination', 'Matte Lamination', 'ম্যাট ল্যামিনেশন', 1),
+  ('gloss_lamination', 'lamination', 'Gloss Lamination', 'গ্লসি ল্যামিনেশন', 1),
+  ('spot_uv', 'lamination', 'Spot UV Coating', 'স্পট ইউভি কোটিং', 1),
+  ('die_cutting', 'cutting', 'Custom Die-Cutting', 'কাস্টম ডাই-কাটিং', 1),
+  ('creasing_scoring', 'cutting', 'Creasing & Scoring', 'ক্রিজিং ও স্কোরিং', 1),
+  ('saddle_stitch', 'binding', 'Saddle Stitch Binding', 'স্যাডল স্টিচ বাইন্ডিং', 1),
+  ('perfect_binding', 'binding', 'Perfect Binding (Glue)', 'পারফেক্ট বাইন্ডিং', 1),
+  ('spiral_wire_o', 'binding', 'Spiral / Wire-O Binding', 'স্পাইরাল ওয়্যার-ও বাইন্ডিং', 1),
+  ('hardcover_binding', 'binding', 'Hardcover Case Binding', 'হার্ডকভার বাঁধাই', 1),
+  ('custom_design_assist', 'design', 'Design Layout Assistance', 'ডিজাইন লেআউট সহায়তা', 1),
+  ('urgent_production', 'urgent', 'Urgent Priority Production', 'জরুরি প্রোডাকশন সুবিধা', 1)
+ON DUPLICATE KEY UPDATE
+  category = VALUES(category),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  is_active = VALUES(is_active);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0006', '0006_catalog_permissions_and_materials.sql', 'fda84f7f7b96c5789897eb03ef9e7c363860956c25b1d187cea69de4aa0afabb', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0007_pricing_permissions.sql (SHA-256: ead74c07a4a08cbf0956d56ba6289ab5cebda0497ec84fce6186d633cefc5200)
+-- 0007_pricing_permissions.sql
+-- Phase 06: Granular Dynamic Pricing Engine Permissions (Zero Fake Rates / Zero Fake Rules)
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE).
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('pricing.manage_paper_rates', 'pricing_engine', 'Manage Paper & Material Rates', 'কাগজ ও উপকরণের দর পরিচালনা', 'Create, update, and retire historical paper/material sheet and ream rates'),
+  ('pricing.manage_machines', 'pricing_engine', 'Manage Printing Machines', 'প্রিন্টিং মেশিন পরিচালনা', 'Configure press machine bounds, capacities, setup charges, and technologies'),
+  ('pricing.manage_printing_rates', 'pricing_engine', 'Manage Printing Rates', 'প্রিন্টিং দর পরিচালনা', 'Configure color, side, impression, and technology printing rates'),
+  ('pricing.manage_finishing_rates', 'pricing_engine', 'Manage Finishing Rates', 'ফিনিশিং দর পরিচালনা', 'Configure lamination, cutting, binding, and post-press rate rules'),
+  ('pricing.manage_rules', 'pricing_engine', 'Configure Pricing Rules & Tiers', 'প্রাইসিং নিয়ম ও টায়ার পরিচালনা', 'Build declarative pricing rules, quantity tiers, imposition settings, and production cost items'),
+  ('pricing.publish_rules', 'pricing_engine', 'Publish & Retire Pricing Rules', 'প্রাইসিং নিয়ম প্রকাশ ও অবসর', 'Publish, schedule, restore, and retire immutable pricing rule versions'),
+  ('pricing.manage_discounts', 'pricing_engine', 'Manage Pricing Discounts', 'মূল্যছাড় নিয়ম পরিচালনা', 'Configure product, category, quantity, and customer-group discount precedence'),
+  ('pricing.manage_tax_rates', 'pricing_engine', 'Manage Tax & VAT Rules', 'কর ও ভ্যাট নিয়ম পরিচালনা', 'Configure inclusive or exclusive tax rates and tax-exempt product settings'),
+  ('pricing.view_costs', 'pricing_engine', 'View Internal Production Costs', 'অভ্যন্তরীণ উৎপাদন খরচ দেখা', 'View confidential raw paper purchase rates, spoilage, labor, and machine cost breakdowns'),
+  ('pricing.view_margins', 'pricing_engine', 'View Profit Margins & Markups', 'লাভের মার্জিন ও মার্কআপ দেখা', 'View confidential profit markup percentages, gross margins, and net margin totals'),
+  ('pricing.calculate_internal', 'pricing_engine', 'Run Internal Cost Calculator', 'অভ্যন্তরীণ মূল্য ক্যালকুলেটর ব্যবহার', 'Run internal quotation simulations inspecting production costs, imposition, and selling prices'),
+  ('pricing.override_price', 'pricing_engine', 'Apply Authorized Price Overrides', 'অনুমোদিত মূল্য সমন্বয় প্রয়োগ', 'Simulate or apply authorized custom selling price adjustments with below-cost warnings'),
+  ('pricing.view_audit', 'pricing_engine', 'View Pricing Audit & Version History', 'প্রাইসিং অডিট ও সংস্করণ ইতিহাস দেখা', 'Inspect rate change history, rule version snapshots, and audit logs')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives full operational pricing control
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'pricing.view', 'pricing.manage', 'pricing.manage_paper_rates', 'pricing.manage_machines',
+  'pricing.manage_printing_rates', 'pricing.manage_finishing_rates', 'pricing.manage_rules',
+  'pricing.publish_rules', 'pricing.manage_discounts', 'pricing.manage_tax_rates',
+  'pricing.view_costs', 'pricing.view_margins', 'pricing.calculate_internal',
+  'pricing.override_price', 'pricing.view_audit'
+) WHERE r.role_key = 'admin';
+
+-- Manager receives full visibility, rule setup, and internal cost simulation without manual below-cost override by default
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'pricing.view', 'pricing.manage_rules', 'pricing.manage_discounts',
+  'pricing.view_costs', 'pricing.view_margins', 'pricing.calculate_internal', 'pricing.view_audit'
+) WHERE r.role_key = 'manager';
+
+-- Sales Executive can inspect public pricing & run internal quotation simulations without viewing raw supplier purchase costs or modifying master rates
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'pricing.view', 'pricing.calculate_internal'
+) WHERE r.role_key = 'sales_executive';
+
+-- Accountant can inspect internal costs, margins, tax rules, and pricing audit history without modifying press/rule definitions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'pricing.view', 'pricing.manage_tax_rates', 'pricing.view_costs', 'pricing.view_margins', 'pricing.view_audit'
+) WHERE r.role_key = 'accountant';
+
+-- Production Manager can inspect pricing views and costs for planning without changing selling markups or tax rules
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'pricing.view', 'pricing.view_costs'
+) WHERE r.role_key = 'production_manager';
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0007', '0007_pricing_permissions.sql', 'ead74c07a4a08cbf0956d56ba6289ab5cebda0497ec84fce6186d633cefc5200', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0008_phase07_permissions.sql (SHA-256: 34785dcca395ed09e05b4f657baba6a70a7c46aac2d320d4b048c8c7e5f39fa1)
+-- 0008_phase07_permissions.sql
+-- Phase 07: Granular Order Management, Quotation & Coupon Permissions + Configurable Sequence Prefixes
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake orders, quotes, coupons, or customers.
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('orders.change_status', 'ecommerce_orders', 'Update Order Workflow Status', 'অর্ডারের অবস্থা পরিবর্তন', 'Advance orders through validated operational workflow stages'),
+  ('orders.assign', 'ecommerce_orders', 'Assign Orders to Staff', 'অর্ডার স্টাফ বরাদ্দ', 'Assign sales, designer, or coordinator ownership to orders'),
+  ('orders.manage_notes', 'ecommerce_orders', 'Manage Order Notes', 'অর্ডার নোট পরিচালনা', 'Add internal staff notes and customer-visible status notes'),
+  ('orders.adjust', 'ecommerce_orders', 'Apply Order Adjustments', 'অর্ডার সমন্বয় প্রয়োগ', 'Add controlled surcharge, discount, or correction lines with audit reason'),
+  ('orders.cancel_request', 'ecommerce_orders', 'Request Order Cancellation', 'অর্ডার বাতিলের অনুরোধ', 'Submit cancellation requests for eligible customer orders'),
+  ('orders.cancel_approve', 'ecommerce_orders', 'Approve or Reject Cancellations', 'বাতিল অনুরোধ অনুমোদন/প্রত্যাখ্যান', 'Review, approve, or reject customer cancellation requests'),
+  ('quotations.view_own', 'ecommerce_orders', 'View Own Quotations', 'নিজস্ব কোটেশন দেখা', 'Inspect personal custom quote requests, versions, and terms'),
+  ('quotations.view_all', 'ecommerce_orders', 'View All Quotations', 'সব কোটেশন দেখা', 'Inspect all customer quotation requests and version history'),
+  ('quotations.create', 'ecommerce_orders', 'Create Custom Quotations', 'কোটেশন তৈরি', 'Create custom quotation records on behalf of customers'),
+  ('quotations.edit', 'ecommerce_orders', 'Edit Quotation Specifications & Pricing', 'কোটেশন ও মূল্য সম্পাদনা', 'Build and edit quotation line items, terms, and validity'),
+  ('quotations.publish', 'ecommerce_orders', 'Send Quotations & Revisions', 'কোটেশন ও রিভিশন পাঠানো', 'Publish official versioned quotations to customers'),
+  ('quotations.convert', 'ecommerce_orders', 'Convert Approved Quotations to Orders', 'কোটেশন থেকে অর্ডার রূপান্তর', 'Convert accepted quotations into confirmed orders once'),
+  ('coupons.view', 'shopping_cart', 'View Discount Coupons', 'কুপন তালিকা দেখা', 'Inspect promotional coupon rules and redemption logs'),
+  ('coupons.manage', 'shopping_cart', 'Manage Discount Coupons', 'কুপন পরিচালনা', 'Create, update, pause, and archive discount coupons')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives full Phase 07 order, quotation & coupon administration permissions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'orders.change_status', 'orders.assign', 'orders.manage_notes', 'orders.adjust',
+  'orders.cancel_approve',
+  'quotations.view_all', 'quotations.create', 'quotations.edit', 'quotations.publish', 'quotations.convert',
+  'coupons.view', 'coupons.manage'
+) WHERE r.role_key = 'admin';
+
+-- Manager receives order coordination, cancellation approval, quotation approval/conversion & coupon view
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'orders.change_status', 'orders.assign', 'orders.manage_notes', 'orders.cancel_approve',
+  'quotations.view_all', 'quotations.edit', 'quotations.publish', 'quotations.convert',
+  'coupons.view'
+) WHERE r.role_key = 'manager';
+
+-- Sales Executive receives order creation/notes/status intake & quotation building/sending (without unauthorized price overrides unless separately granted)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'orders.change_status', 'orders.manage_notes',
+  'quotations.view_all', 'quotations.create', 'quotations.edit', 'quotations.publish', 'quotations.convert',
+  'coupons.view'
+) WHERE r.role_key = 'sales_executive';
+
+-- Production Manager receives order status progression visibility and production stage transitions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'orders.change_status', 'orders.manage_notes'
+) WHERE r.role_key = 'production_manager';
+
+-- Accountant receives read visibility for coupons & quotations alongside payment/financial workflows
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'quotations.view_all', 'coupons.view', 'orders.manage_notes'
+) WHERE r.role_key = 'accountant';
+
+-- Customer receives self-service order cancellation requests & own quotation access
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'orders.cancel_request', 'quotations.view_own', 'quotations.create', 'quotations.convert'
+) WHERE r.role_key = 'customer';
+
+-- Update configurable sequence prefixes to ColorLab standard (CLP-ORD- / CLP-QTN-)
+INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('order', 'CLP-ORD-', 2026, 0, 6),
+  ('quote', 'CLP-QTN-', 2026, 0, 6)
+ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
+  ('orders', 'order_number_prefix', 'CLP-ORD-', 'string', 0),
+  ('orders', 'quote_number_prefix', 'CLP-QTN-', 'string', 0),
+  ('orders', 'guest_cart_ttl_days', '14', 'number', 0),
+  ('orders', 'quote_default_validity_days', '15', 'number', 0),
+  ('orders', 'default_advance_payment_type', 'none', 'string', 1),
+  ('orders', 'default_advance_payment_value', '0.00', 'number', 1)
+ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0008', '0008_phase07_permissions.sql', '34785dcca395ed09e05b4f657baba6a70a7c46aac2d320d4b048c8c7e5f39fa1', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0009_phase08_artwork_permissions.sql (SHA-256: a7ae8c8844eff2e76793ba87282181b6870a1666e24e873d196709dc0db57fc9)
+-- 0009_phase08_artwork_permissions.sql
+-- Phase 08: Granular Artwork Management, Design Request, Prepress & Production Release Permissions
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake artwork requests, files, designers, or approvals.
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('artwork.view_all', 'artwork_management', 'View All Artwork & Design Requests', 'সব আর্টওয়ার্ক ও ডিজাইন দেখা', 'Inspect all customer artwork requests, versions, and briefs across orders'),
+  ('artwork.assign', 'artwork_management', 'Assign & Reassign Designers', 'ডিজাইনার বরাদ্দ ও পরিবর্তন', 'Assign designers, set priorities, and update artwork deadlines'),
+  ('artwork.design_requests_manage', 'artwork_management', 'Manage Design Requests', 'ডিজাইন অনুরোধ পরিচালনা', 'Review, triage, and coordinate professional design service requests'),
+  ('artwork.prepress_review', 'artwork_management', 'Perform Prepress Reviews', 'প্রি-প্রেস চেকলিস্ট পর্যালোচনা', 'Record technical prepress dimensions, bleed, resolution, and correction checks'),
+  ('artwork.submit_proof', 'artwork_management', 'Submit & Withdraw Artwork Proofs', 'প্রুফ জমা ও প্রত্যাহার', 'Upload customer-facing artwork proofs and manage version visibility'),
+  ('artwork.manage_revisions', 'artwork_management', 'Manage Artwork Revisions', 'আর্টওয়ার্ক রিভিশন পরিচালনা', 'Review, accept, and resolve customer revision requests'),
+  ('artwork.record_customer_approval', 'artwork_management', 'Record Staff-Assisted Customer Approval', 'গ্রাহকের অনুমোদন রেকর্ড করা', 'Record verifiable external customer artwork approval via authorized channels'),
+  ('artwork.manage_production', 'artwork_management', 'Prepare & Release Production Artwork', 'প্রোডাকশন ফাইল ও রিলিজ পরিচালনা', 'Prepare final production-ready files and evaluate/release artwork for production'),
+  ('artwork.view_history', 'artwork_management', 'View Artwork Audit History', 'আর্টওয়ার্ক ইতিহাস দেখা', 'Inspect append-only artwork stage transitions and security access history'),
+  ('artwork.manage_storage', 'artwork_management', 'Manage Private Artwork Storage', 'আর্টওয়ার্ক স্টোরেজ পরিচালনা', 'Quarantine, archive, and clean up orphaned or expired temporary artwork uploads')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives full artwork operational and governance permissions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'artwork.view_all', 'artwork.assign', 'artwork.design_requests_manage',
+  'artwork.prepress_review', 'artwork.submit_proof', 'artwork.manage_revisions',
+  'artwork.record_customer_approval', 'artwork.manage_production',
+  'artwork.view_history', 'artwork.manage_storage'
+) WHERE r.role_key = 'admin';
+
+-- Manager receives full oversight, assignment, revision, and external approval recording
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'artwork.view_all', 'artwork.assign', 'artwork.design_requests_manage',
+  'artwork.manage_revisions', 'artwork.record_customer_approval', 'artwork.view_history'
+) WHERE r.role_key = 'manager';
+
+-- Designer receives scoped assignment access (never view_all or manage_storage)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'artwork.prepress_review', 'artwork.submit_proof', 'artwork.manage_revisions',
+  'artwork.manage_production', 'artwork.view_history'
+) WHERE r.role_key = 'designer';
+
+-- Sales Executive can inspect artwork & record verified phone/WhatsApp/in-person customer confirmations
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'artwork.view_all', 'artwork.design_requests_manage', 'artwork.record_customer_approval', 'artwork.view_history'
+) WHERE r.role_key = 'sales_executive';
+
+-- Production Manager inspects readiness, prepress checks & releases approved production packages
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'artwork.view_all', 'artwork.prepress_review', 'artwork.manage_production', 'artwork.view_history'
+) WHERE r.role_key = 'production_manager';
+
+-- Artwork sequence key (CLP-ART-)
+INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('artwork', 'CLP-ART-', 2026, 0, 6)
+ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+
+-- Configurable Phase 08 artwork settings
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
+  ('artwork', 'artwork_number_prefix', 'CLP-ART-', 'string', 0),
+  ('artwork', 'artwork_max_file_bytes', '26214400', 'number', 1),
+  ('artwork', 'artwork_max_files_per_upload', '5', 'number', 1),
+  ('artwork', 'artwork_max_files_per_request', '25', 'number', 0),
+  ('artwork', 'artwork_max_storage_per_order_bytes', '104857600', 'number', 0),
+  ('artwork', 'artwork_default_included_revisions', '2', 'number', 1),
+  ('artwork', 'artwork_temp_upload_ttl_hours', '24', 'number', 0),
+  ('artwork', 'artwork_approval_statement_version', 'v1.0', 'string', 1)
+ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0009', '0009_phase08_artwork_permissions.sql', 'a7ae8c8844eff2e76793ba87282181b6870a1666e24e873d196709dc0db57fc9', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0010_phase09_erp_crm_permissions.sql (SHA-256: ec422872017f01c9ef4b5fb157782363962b33c3a4b143b6cd1ef4556ee79b89)
+-- 0010_phase09_erp_crm_permissions.sql
+-- Phase 09: Admin ERP Dashboard, Customer Management, CRM Permissions & Configurable Classifications
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake customers, orders, inquiries, or follow-ups.
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('dashboard.view', 'reports', 'View Admin ERP Dashboard', 'অ্যাডমিন ইআরপি ড্যাশবোর্ড দেখা', 'Access the centralized Admin ERP overview, action center, and role-appropriate operational workspace'),
+  ('customers.view_all', 'customer_management', 'View All Customers', 'সব কাস্টমার দেখা', 'View all customer directory records across the organization rather than only assigned customers'),
+  ('customers.archive', 'customer_management', 'Archive & Restore Customers', 'কাস্টমার আর্কাইভ ও পুনরুদ্ধার', 'Archive inactive customers or restore archived customer profiles safely'),
+  ('customers.assign', 'customer_management', 'Assign & Reassign Customers', 'কাস্টমার বরাদ্দ ও পরিবর্তন', 'Assign or reassign customers to eligible sales executives and staff'),
+  ('customers.manage_groups', 'customer_management', 'Manage Customer Groups & Pricing Eligibility', 'কাস্টমার গ্রুপ ও প্রাইসিং পরিচালনা', 'Create, update, and archive customer groups and pricing eligibility rules'),
+  ('customers.manage_payment_terms', 'customer_management', 'Manage Customer Payment Terms', 'পেমেন্ট শর্তাবলী পরিচালনা', 'Configure advance, full payment, COD, or credit payment terms on customer records'),
+  ('customers.approve_credit', 'customer_management', 'Approve & Restrict Customer Credit', 'ক্রেডিট লিমিট অনুমোদন ও সীমাবদ্ধতা', 'Approve, suspend, or restrict customer credit eligibility and limits'),
+  ('customers.view_financial', 'customer_management', 'View Customer Financial Summaries', 'কাস্টমার আর্থিক সারসংক্ষেপ দেখা', 'Inspect order balances, verified payments, and operational exposure summaries'),
+  ('customers.manage_notes', 'customer_management', 'Manage Customer Notes', 'কাস্টমার নোট পরিচালনা', 'Create, update, and archive categorized internal and service notes on customers'),
+  ('customers.manage_communications', 'customer_management', 'Manage Customer Communication History', 'যোগাযোগের ইতিহাস পরিচালনা', 'Log and inspect telephone, WhatsApp, email, and in-person customer communications'),
+  ('customers.manage_inquiries', 'customer_management', 'Manage Customer Inquiries & Leads', 'কাস্টমার অনুসন্ধান ও লিড পরিচালনা', 'Record, qualify, assign, and convert customer inquiries into quotations'),
+  ('customers.manage_follow_ups', 'customer_management', 'Manage Customer Follow-ups', 'ফলো-আপ পরিচালনা', 'Schedule, complete, and cancel customer follow-up tasks'),
+  ('customers.manage_service_issues', 'customer_management', 'Manage Customer Service Issues', 'সার্ভিস সমস্যা ও অভিযোগ পরিচালনা', 'Track and resolve printing quality, delivery, artwork, and order complaints'),
+  ('customers.import', 'customer_management', 'Import Customers (CSV/XLSX)', 'কাস্টমার ইমপোর্ট', 'Preview and confirm validated CSV/XLSX customer imports'),
+  ('customers.view_documents', 'customer_management', 'View Private Customer Documents', 'কাস্টমার প্রাইভেট ডকুমেন্ট দেখা', 'Inspect and download private customer POs, agreements, and tax documents'),
+  ('customers.manage_documents', 'customer_management', 'Upload & Archive Customer Documents', 'কাস্টমার ডকুমেন্ট আপলোড ও আর্কাইভ', 'Upload, categorize, and archive private customer documents'),
+  ('customers.link_account', 'customer_management', 'Link Customer Online Accounts', 'অনলাইন অ্যাকাউন্ট লিংক করা', 'Verify and link business customer records to online portal user accounts')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives full Phase 09 ERP dashboard, customer, group, CRM, credit, document & audit access
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view', 'customers.view_all', 'customers.archive', 'customers.assign',
+  'customers.manage_groups', 'customers.manage_payment_terms', 'customers.approve_credit',
+  'customers.view_financial', 'customers.manage_notes', 'customers.manage_communications',
+  'customers.manage_inquiries', 'customers.manage_follow_ups', 'customers.manage_service_issues',
+  'customers.import', 'customers.view_documents', 'customers.manage_documents',
+  'customers.link_account', 'reports.view_financial'
+) WHERE r.role_key = 'admin';
+
+-- Manager receives operational oversight, customer management, assignment, follow-ups & service resolution
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view', 'customers.view_all', 'customers.create', 'customers.assign',
+  'customers.manage_groups', 'customers.view_financial', 'customers.manage_notes',
+  'customers.manage_communications', 'customers.manage_inquiries', 'customers.manage_follow_ups',
+  'customers.manage_service_issues', 'customers.view_documents', 'customers.manage_documents',
+  'customers.link_account', 'audit.view'
+) WHERE r.role_key = 'manager';
+
+-- Sales Executive receives scoped customer CRUD, notes, communications, inquiries & follow-ups (no view_all, no credit approval)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view', 'customers.manage_notes', 'customers.manage_communications',
+  'customers.manage_inquiries', 'customers.manage_follow_ups', 'customers.manage_service_issues',
+  'customers.view_documents', 'customers.manage_documents', 'customers.view_financial'
+) WHERE r.role_key = 'sales_executive';
+
+-- Designer receives dashboard overview for assigned artwork queue
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view'
+) WHERE r.role_key = 'designer';
+
+-- Production Manager receives dashboard & service issue coordination
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view', 'customers.manage_service_issues'
+) WHERE r.role_key = 'production_manager';
+
+-- Production Staff, Inventory Manager, Delivery Staff receive role dashboard overview
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN ('dashboard.view')
+WHERE r.role_key IN ('production_staff', 'inventory_manager', 'delivery_staff');
+
+-- Accountant receives dashboard, customer view_all, financial summary, payment terms, credit approval & documents
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'dashboard.view', 'customers.view_all', 'customers.view_financial',
+  'customers.manage_payment_terms', 'customers.approve_credit', 'customers.view_documents'
+) WHERE r.role_key = 'accountant';
+
+-- Configurable printing-business customer classifications (pure reference catalog, no fake customers)
+INSERT INTO customer_classifications (
+  classification_key, name_en, name_bn, description_en, description_bn, base_type, is_system, is_active, sort_order
+) VALUES
+  ('individual', 'Individual Customer', 'ব্যক্তিগত কাস্টমার', 'Personal print orders and walk-in individual buyers', 'ব্যক্তিগত ও ওয়াক-ইন প্রিন্ট ক্রেতা', 'individual', 1, 1, 1),
+  ('retail', 'Retail Customer', 'রিটেইল কাস্টমার', 'Small business or shopfront retail printing customers', 'ছোট ব্যবসা বা দোকানভিত্তিক রিটেইল প্রিন্ট ক্রেতা', 'individual', 1, 1, 2),
+  ('wholesale', 'Wholesale Customer', 'হোলসেল কাস্টমার', 'High-volume recurring wholesale print buyers', 'বড় পরিমাণের নিয়মিত পাইকারি প্রিন্ট ক্রেতা', 'business', 1, 1, 3),
+  ('corporate', 'Corporate Customer', 'কর্পোরেট প্রতিষ্ঠান', 'Corporate offices, banks, and private enterprises', 'কর্পোরেট অফিস, ব্যাংক ও বেসরকারি প্রতিষ্ঠান', 'business', 1, 1, 4),
+  ('educational_institution', 'Educational Institution', 'শিক্ষা প্রতিষ্ঠান', 'Schools, colleges, universities, and coaching centers', 'স্কুল, কলেজ, বিশ্ববিদ্যালয় ও শিক্ষা কেন্দ্র', 'business', 1, 1, 5),
+  ('madrasa', 'Madrasa', 'মাদ্রাসা', 'Madrasas and religious educational institutions', 'মাদ্রাসা ও ধর্মীয় শিক্ষা প্রতিষ্ঠান', 'business', 1, 1, 6),
+  ('government_org', 'Government Organization', 'সরকারি সংস্থা', 'Public-sector offices, ministries, and municipalities', 'সরকারি দপ্তর, অধিদপ্তর ও স্থানীয় প্রশাসন', 'business', 1, 1, 7),
+  ('ngo', 'Non-Government Organization (NGO)', 'এনজিও / উন্নয়ন সংস্থা', 'NGOs, foundations, and development projects', 'এনজিও, ফাউন্ডেশন ও উন্নয়ন প্রকল্প', 'business', 1, 1, 8),
+  ('printing_reseller', 'Printing Reseller', 'প্রিন্টিং রিসেলার', 'Trade print brokers and third-party print resellers', 'ট্রেড প্রিন্ট ব্রোকার ও রিসেলার', 'business', 1, 1, 9),
+  ('advertising_agency', 'Advertising Agency', 'বিজ্ঞাপনী সংস্থা', 'Creative, branding, and marketing agencies', 'ক্রিয়েটিভ, ব্র্যান্ডিং ও মার্কেটিং এজেন্সি', 'business', 1, 1, 10),
+  ('election_campaign', 'Election Campaign Customer', 'নির্বাচনী প্রচারণা', 'Candidate campaigns, committees, and civic drives', 'নির্বাচনী প্রার্থী, কমিটি ও প্রচারণা কার্যক্রম', 'business', 1, 1, 11),
+  ('other_business', 'Other Business Customer', 'অন্যান্য ব্যবসায়িক কাস্টমার', 'Other commercial organizations and associations', 'অন্যান্য বাণিজ্যিক প্রতিষ্ঠান ও সমিতি', 'business', 1, 1, 12)
+ON DUPLICATE KEY UPDATE
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description_en = VALUES(description_en),
+  description_bn = VALUES(description_bn),
+  base_type = VALUES(base_type);
+
+-- Document sequence keys for customer codes, inquiries & service issues
+INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('customer', 'CLP-CUS-', 2026, 0, 6),
+  ('inquiry', 'CLP-INQ-', 2026, 0, 6),
+  ('service_issue', 'CLP-TKT-', 2026, 0, 6)
+ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+
+-- Configurable Phase 09 ERP & Customer Management settings
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
+  ('customers', 'customer_code_prefix', 'CLP-CUS-', 'string', 0),
+  ('customers', 'inquiry_number_prefix', 'CLP-INQ-', 'string', 0),
+  ('customers', 'service_issue_prefix', 'CLP-TKT-', 'string', 0),
+  ('customers', 'customer_document_max_bytes', '10485760', 'number', 0),
+  ('customers', 'customer_import_max_rows', '500', 'number', 0)
+ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0010', '0010_phase09_erp_crm_permissions.sql', 'ec422872017f01c9ef4b5fb157782363962b33c3a4b143b6cd1ef4556ee79b89', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0011_phase10_production_permissions.sql (SHA-256: 09e399ad2b611f3ccad737021edcb5d044f1383fe9f8125cd3122bfc2a6606be)
+-- 0011_phase10_production_permissions.sql
+-- Phase 10: Commercial Printing Production Management, Job Cards, Scheduling & Quality Control Permissions & Reference Templates
+-- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake production jobs, machines, orders, or inspections.
+
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('production.view_all', 'production_management', 'View All Production Jobs & KPIs', 'সব প্রোডাকশন জব দেখা', 'Inspect all production jobs, job cards, schedules, and manufacturing dashboard metrics'),
+  ('production.release', 'production_management', 'Verify Eligibility & Release Production Jobs', 'প্রোডাকশন জব রিলিজ করা', 'Verify production eligibility and release confirmed jobs into active manufacturing'),
+  ('production.manage_job_cards', 'production_management', 'Manage Job Cards & Revisions', 'জব কার্ড পরিচালনা', 'Generate, update, version, and print production job cards'),
+  ('production.manage_schedules', 'production_management', 'Manage Production Schedules', 'প্রোডাকশন সময়সূচি পরিচালনা', 'Schedule machines and staff on the production calendar with conflict control'),
+  ('production.manage_machines', 'production_management', 'Manage Machines & Availability', 'মেশিন ও প্রাপ্যতা পরিচালনা', 'Update printing/finishing machine availability, maintenance windows, and downtime'),
+  ('production.execute_tasks', 'production_management', 'Execute Assigned Production Tasks', 'নির্ধারিত প্রোডাকশন কাজ সম্পাদন', 'Start, pause, resume, log output quantities, and complete assigned production operations'),
+  ('production.manage_materials', 'production_management', 'Manage Production Material Requirements', 'কাঁচামাল চাহিদা পরিচালনা', 'Manage planned material requirements and Phase 11 reservation/issue requests'),
+  ('production.manage_holds', 'production_management', 'Place & Resume Production Holds', 'প্রোডাকশন স্থগিত ও পুনরায় চালু', 'Place production jobs on hold and validate blocking condition resolution before resume'),
+  ('production.inspect_qc', 'production_management', 'Perform Quality Control Inspections', 'মান যাচাই ও ত্রুটি নথিভুক্তি', 'Record printing quality checklists, inspection evidence, and structured defect logs'),
+  ('production.approve_qc', 'production_management', 'Finalize QC & Quality Release Gate', 'চূড়ান্ত মান অনুমোদন', 'Finalize quality inspections and clear the Quality Release Gate'),
+  ('production.manage_rework', 'production_management', 'Manage Rework & Reprint Requests', 'রিওয়ার্ক ও রিপ্রিন্ট পরিচালনা', 'Create, assign, and resolve production rework tasks and authorized reprint requests'),
+  ('production.record_wastage', 'production_management', 'Record Production Wastage', 'প্রোডাকশন অপচয় লিপিবদ্ধ করা', 'Record setup, printing, cutting, and finishing wastage observations'),
+  ('production.approve_corrections', 'production_management', 'Approve Production Overrides & Change Control', 'প্রোডাকশন সংশোধন অনুমোদন', 'Approve imposition overrides, schedule exception overrides, and controlled changes'),
+  ('production.view_costs', 'production_management', 'View Confidential Production Costs', 'গোপনীয় উৎপাদন খরচ দেখা', 'Inspect quoted, planned, and recorded operational production costs and variances'),
+  ('production.complete', 'production_management', 'Complete Production & Handover Readiness', 'প্রোডাকশন সমাপ্তি ও হ্যান্ডওভার', 'Complete packaging, finalize production completion, and confirm delivery handover readiness'),
+  ('production.view_reports', 'production_management', 'View Production Operational Reports', 'প্রোডাকশন রিপোর্ট দেখা', 'Inspect machine workload, defect, rework, wastage, and on-time production reports'),
+  ('production.view_audit', 'production_management', 'View Production Audit History', 'প্রোডাকশন অডিট ইতিহাস দেখা', 'Inspect append-only stage transitions, change logs, and production audit trails')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Super Admin receives every permission
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.role_key = 'super_admin';
+
+-- Admin receives complete production governance permissions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.view_all', 'production.release', 'production.manage_job_cards',
+  'production.manage_schedules', 'production.manage_machines', 'production.manage_materials',
+  'production.manage_holds', 'production.inspect_qc', 'production.approve_qc',
+  'production.manage_rework', 'production.record_wastage', 'production.approve_corrections',
+  'production.view_costs', 'production.complete', 'production.view_reports', 'production.view_audit'
+) WHERE r.role_key = 'admin';
+
+-- Manager receives production oversight, scheduling, holds, rework, reports, and audit
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.view_all', 'production.release', 'production.manage_job_cards',
+  'production.manage_schedules', 'production.manage_machines', 'production.manage_holds',
+  'production.inspect_qc', 'production.manage_rework', 'production.approve_corrections',
+  'production.view_reports', 'production.view_audit'
+) WHERE r.role_key = 'manager';
+
+-- Production Manager receives complete manufacturing leadership permissions
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.view_all', 'production.release', 'production.manage_job_cards',
+  'production.manage_schedules', 'production.manage_machines', 'production.execute_tasks',
+  'production.manage_materials', 'production.manage_holds', 'production.inspect_qc',
+  'production.approve_qc', 'production.manage_rework', 'production.record_wastage',
+  'production.approve_corrections', 'production.view_costs', 'production.complete',
+  'production.view_reports', 'production.view_audit'
+) WHERE r.role_key = 'production_manager';
+
+-- Production Staff receives task execution, wastage reporting, and scoped job card access (no confidential costs, no completion release)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.execute_tasks', 'production.record_wastage'
+) WHERE r.role_key = 'production_staff';
+
+-- Inventory Manager coordinates material availability & wastage summaries
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.view_all', 'production.manage_materials', 'production.record_wastage', 'production.view_reports'
+) WHERE r.role_key = 'inventory_manager';
+
+-- Accountant inspects production cost tracking & variances
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
+  'production.view_costs', 'production.view_reports'
+) WHERE r.role_key = 'accountant';
+
+-- Document sequence keys for Phase 10 Production documents
+INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('production_job', 'CLP-JOB-', 2026, 0, 6),
+  ('job_card', 'CLP-JC-', 2026, 0, 6),
+  ('qc_inspection', 'CLP-QC-', 2026, 0, 6),
+  ('rework', 'CLP-RWK-', 2026, 0, 6),
+  ('reprint', 'CLP-RPR-', 2026, 0, 6),
+  ('production_package', 'CLP-PKG-', 2026, 0, 6)
+ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+
+-- Configurable Phase 10 Production & Quality Control Settings
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
+  ('production', 'production_job_prefix', 'CLP-JOB-', 'string', 0),
+  ('production', 'job_card_prefix', 'CLP-JC-', 'string', 0),
+  ('production', 'qc_inspection_prefix', 'CLP-QC-', 'string', 0),
+  ('production', 'rework_number_prefix', 'CLP-RWK-', 'string', 0),
+  ('production', 'reprint_number_prefix', 'CLP-RPR-', 'string', 0),
+  ('production', 'production_package_prefix', 'CLP-PKG-', 'string', 0),
+  ('production', 'shop_operating_start_hour', '09:00', 'string', 0),
+  ('production', 'shop_operating_end_hour', '21:00', 'string', 0),
+  ('production', 'qc_evidence_max_bytes', '10485760', 'number', 0),
+  ('production', 'max_overproduction_percent', '0', 'number', 0)
+ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+
+-- Reference Product-Specific Routing & QC Checklist Templates (pure blueprint templates, zero fake jobs)
+INSERT INTO production_routing_templates (
+  template_code, printing_technology, name_en, name_bn, operations_json, qc_checklist_json, is_active
+) VALUES
+  (
+    'TPL-BUSINESS-CARD',
+    'offset',
+    'Business Card & Corporate Stationery Routing',
+    'বিজনেস কার্ড ও কর্পোরেট স্টেশনারি রাউটিং',
+    JSON_ARRAY(
+      JSON_OBJECT('operationType', 'paper_preparation', 'stageKey', 'pre_press', 'nameEn', 'Material & Sheet Preparation', 'nameBn', 'কাগজ ও শিট প্রস্তুতি', 'mandatory', true),
+      JSON_OBJECT('operationType', 'plate_preparation', 'stageKey', 'plate_setup', 'nameEn', 'CTP Plate & Press Setup', 'nameBn', 'প্লেট ও প্রেস সেটআপ', 'mandatory', true),
+      JSON_OBJECT('operationType', 'offset_printing', 'stageKey', 'printing', 'nameEn', 'Card Printing', 'nameBn', 'কার্ড প্রিন্টিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'lamination', 'stageKey', 'lamination', 'nameEn', 'Matte / Gloss Lamination', 'nameBn', 'ম্যাট/গ্লসি ল্যামিনেশন', 'conditionalOnFinishing', 'lamination', 'mandatory', false),
+      JSON_OBJECT('operationType', 'cutting', 'stageKey', 'cutting', 'nameEn', 'Precision Card Trimming', 'nameBn', 'কার্ড কাটিং ও ট্রিমিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'quality_inspection', 'stageKey', 'quality_check', 'nameEn', 'Quality Inspection', 'nameBn', 'মান যাচাই', 'mandatory', true),
+      JSON_OBJECT('operationType', 'packaging', 'stageKey', 'packaging', 'nameEn', 'Box & Carton Packaging', 'nameBn', 'বক্স ও প্যাকেজিং', 'mandatory', true)
+    ),
+    JSON_ARRAY('correct_dimensions', 'correct_material', 'correct_gsm', 'correct_artwork_version', 'color_consistency', 'cutting_accuracy', 'quantity_accuracy', 'packaging_quality'),
+    1
+  ),
+  (
+    'TPL-PUBLICATION-BOOK',
+    'offset',
+    'Book, Magazine & Publication Routing',
+    'বই, ম্যাগাজিন ও প্রকাশনা রাউটিং',
+    JSON_ARRAY(
+      JSON_OBJECT('operationType', 'prepress_preparation', 'stageKey', 'pre_press', 'nameEn', 'Cover & Inner Signature Imposition', 'nameBn', 'কভার ও ভেতরের ফর্মা সেটিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'plate_preparation', 'stageKey', 'plate_setup', 'nameEn', 'Cover & Inner Plate Preparation', 'nameBn', 'কভার ও ভেতরের প্লেট প্রস্তুতি', 'mandatory', true),
+      JSON_OBJECT('operationType', 'offset_printing', 'stageKey', 'printing', 'nameEn', 'Cover & Inner Page Printing', 'nameBn', 'কভার ও ভেতরের পাতা প্রিন্টিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'lamination', 'stageKey', 'lamination', 'nameEn', 'Cover Lamination / Coating', 'nameBn', 'কভার ল্যামিনেশন', 'conditionalOnFinishing', 'lamination', 'mandatory', false),
+      JSON_OBJECT('operationType', 'folding', 'stageKey', 'binding_finishing', 'nameEn', 'Signature Folding & Gathering', 'nameBn', 'ফর্মা ভাঁজ ও গ্যাদারিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'binding', 'stageKey', 'binding_finishing', 'nameEn', 'Book Binding & Spine Finishing', 'nameBn', 'বই বাঁধাই ও স্পাইন ফিনিশিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'cutting', 'stageKey', 'cutting', 'nameEn', '3-Side Publication Trimming', 'nameBn', 'তিন পাশ ট্রিমিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'quality_inspection', 'stageKey', 'quality_check', 'nameEn', 'Page Sequence & Binding QC', 'nameBn', 'পৃষ্ঠা ক্রম ও বাঁধাই মান যাচাই', 'mandatory', true),
+      JSON_OBJECT('operationType', 'packaging', 'stageKey', 'packaging', 'nameEn', 'Bundle & Carton Packaging', 'nameBn', 'বান্ডিল ও প্যাকেজিং', 'mandatory', true)
+    ),
+    JSON_ARRAY('correct_dimensions', 'correct_material', 'correct_gsm', 'correct_artwork_version', 'print_clarity', 'page_sequence', 'page_count', 'binding_quality', 'cutting_accuracy', 'quantity_accuracy', 'packaging_quality'),
+    1
+  ),
+  (
+    'TPL-PACKAGING-BOX',
+    'offset',
+    'Packaging Box, Bag & Label Routing',
+    'প্যাকেজিং বক্স, শপিং ব্যাগ ও লেবেল রাউটিং',
+    JSON_ARRAY(
+      JSON_OBJECT('operationType', 'paper_preparation', 'stageKey', 'pre_press', 'nameEn', 'Board & Dieline Preparation', 'nameBn', 'বোর্ড ও ডাইলাইন প্রস্তুতি', 'mandatory', true),
+      JSON_OBJECT('operationType', 'plate_preparation', 'stageKey', 'plate_setup', 'nameEn', 'Plate & Die Form Setup', 'nameBn', 'প্লেট ও ডাই-কাট সেটআপ', 'mandatory', true),
+      JSON_OBJECT('operationType', 'offset_printing', 'stageKey', 'printing', 'nameEn', 'Packaging Sheet Printing', 'nameBn', 'প্যাকেজিং শিট প্রিন্টিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'lamination', 'stageKey', 'lamination', 'nameEn', 'Protective Coating / Lamination', 'nameBn', 'প্রোটেক্টিভ ল্যামিনেশন ও কোটিং', 'conditionalOnFinishing', 'lamination', 'mandatory', false),
+      JSON_OBJECT('operationType', 'die_cutting', 'stageKey', 'cutting', 'nameEn', 'Die Cutting & Creasing', 'nameBn', 'ডাই-কাটিং ও ক্রিজিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'gluing', 'stageKey', 'binding_finishing', 'nameEn', 'Folding, Gluing & Assembly', 'nameBn', 'ভাঁজ, গ্লুইং ও অ্যাসেম্বলি', 'mandatory', true),
+      JSON_OBJECT('operationType', 'quality_inspection', 'stageKey', 'quality_check', 'nameEn', 'Dieline & Structural QC', 'nameBn', 'ডাইলাইন ও স্ট্রাকচারাল মান যাচাই', 'mandatory', true),
+      JSON_OBJECT('operationType', 'packaging', 'stageKey', 'packaging', 'nameEn', 'Master Carton Packaging', 'nameBn', 'মাস্টার কার্টন প্যাকেজিং', 'mandatory', true)
+    ),
+    JSON_ARRAY('correct_dimensions', 'correct_material', 'correct_gsm', 'correct_artwork_version', 'dieline_accuracy', 'color_consistency', 'folding_accuracy', 'lamination_quality', 'quantity_accuracy', 'packaging_quality'),
+    1
+  ),
+  (
+    'TPL-LARGE-FORMAT',
+    'large_format',
+    'Large-Format Banner & Signboard Routing',
+    'লার্জ-ফরম্যাট ব্যানার ও সাইনবোর্ড রাউটিং',
+    JSON_ARRAY(
+      JSON_OBJECT('operationType', 'paper_preparation', 'stageKey', 'pre_press', 'nameEn', 'Roll & Rip Prepress Setup', 'nameBn', 'রোল ও রিপ প্রি-প্রেস সেটআপ', 'mandatory', true),
+      JSON_OBJECT('operationType', 'large_format_printing', 'stageKey', 'printing', 'nameEn', 'Wide-Format Printing', 'nameBn', 'ওয়াইড-ফরম্যাট প্রিন্টিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'lamination', 'stageKey', 'lamination', 'nameEn', 'Protective Vinyl Lamination', 'nameBn', 'ভিনাইল ল্যামিনেশন', 'conditionalOnFinishing', 'lamination', 'mandatory', false),
+      JSON_OBJECT('operationType', 'cutting', 'stageKey', 'cutting', 'nameEn', 'Edge Trimming, Hemming & Eyelets', 'nameBn', 'ট্রিমিং, হেমিং ও আইলেট', 'mandatory', true),
+      JSON_OBJECT('operationType', 'quality_inspection', 'stageKey', 'quality_check', 'nameEn', 'Dimension & Print Quality Check', 'nameBn', 'মাপ ও প্রিন্ট মান যাচাই', 'mandatory', true),
+      JSON_OBJECT('operationType', 'packaging', 'stageKey', 'packaging', 'nameEn', 'Roll / Protective Wrapping', 'nameBn', 'রোল বা সুরক্ষা প্যাকিং', 'mandatory', true)
+    ),
+    JSON_ARRAY('correct_dimensions', 'correct_material', 'correct_artwork_version', 'print_clarity', 'color_consistency', 'cutting_accuracy', 'quantity_accuracy', 'packaging_quality'),
+    1
+  ),
+  (
+    'TPL-DIGITAL-PRINT',
+    'digital',
+    'On-Demand Digital Printing Routing',
+    'অন-ডিমান্ড ডিজিটাল প্রিন্টিং রাউটিং',
+    JSON_ARRAY(
+      JSON_OBJECT('operationType', 'prepress_preparation', 'stageKey', 'pre_press', 'nameEn', 'Digital Prepress & Stock Setup', 'nameBn', 'ডিজিটাল প্রি-প্রেস ও কাগজ সেটআপ', 'mandatory', true),
+      JSON_OBJECT('operationType', 'digital_printing', 'stageKey', 'printing', 'nameEn', 'Digital Press Printing', 'nameBn', 'ডিজিটাল প্রেস প্রিন্টিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'lamination', 'stageKey', 'lamination', 'nameEn', 'Optional Lamination', 'nameBn', 'ল্যামিনেশন', 'conditionalOnFinishing', 'lamination', 'mandatory', false),
+      JSON_OBJECT('operationType', 'cutting', 'stageKey', 'cutting', 'nameEn', 'Trimming & Finishing', 'nameBn', 'ট্রিমিং ও ফিনিশিং', 'mandatory', true),
+      JSON_OBJECT('operationType', 'quality_inspection', 'stageKey', 'quality_check', 'nameEn', 'Quality Inspection', 'nameBn', 'মান যাচাই', 'mandatory', true),
+      JSON_OBJECT('operationType', 'packaging', 'stageKey', 'packaging', 'nameEn', 'Packaging', 'nameBn', 'প্যাকেজিং', 'mandatory', true)
+    ),
+    JSON_ARRAY('correct_dimensions', 'correct_material', 'correct_gsm', 'correct_artwork_version', 'print_clarity', 'color_consistency', 'cutting_accuracy', 'quantity_accuracy', 'packaging_quality'),
+    1
+  )
+ON DUPLICATE KEY UPDATE
+  printing_technology = VALUES(printing_technology),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  operations_json = VALUES(operations_json),
+  qc_checklist_json = VALUES(qc_checklist_json),
+  is_active = VALUES(is_active);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0011', '0011_phase10_production_permissions.sql', '09e399ad2b611f3ccad737021edcb5d044f1383fe9f8125cd3122bfc2a6606be', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';

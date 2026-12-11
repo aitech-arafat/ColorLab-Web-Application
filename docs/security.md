@@ -7,4 +7,6 @@
 - **Rate Limiting & Lockout:** Bounded in-memory rate limiters protect `/api/v1/auth/login`, `/register`, `/verify-email`, `/resend-verification`, `/forgot-password`, and `/reset-password`; repeated failed logins temporarily lock the account (`MAX_FAILED_LOGIN_ATTEMPTS`, `ACCOUNT_LOCK_MINUTES`).
 - **Enumeration Prevention:** Login returns generic `Invalid email or password`; forgot-password and resend-verification return constant neutral messages.
 - **Audit Redaction:** `redactSensitiveData()` strips keys matching `password`, `secret`, `token`, `hash`, `authorization`, `cookie`, and `smtp_pass` before recording audit metadata.
-- **XSS Protection:** HTML email templates escape interpolated user names/URLs (`escapeHtml`), and React renders text safely without raw HTML injection.
+- **XSS Protection:** HTML email templates and printable order/quotation HTML documents escape all user-provided strings (`escapeHtml`) and strip active markup (`sanitizePlainText`).
+- **Private Uploads & Path Traversal Defense:** Quotation reference files are stored outside `public/` under `PRIVATE_UPLOAD_DIR/quotations` using random filenames, strict extension + magic-byte validation (`%PDF`, PNG, JPEG, WebP, ZIP, AI, EPS), SHA-256 checksums, and canonical path containment (`resolveSafeQuoteFilePath`).
+- **Checkout Idempotency & Concurrency Locks:** Atomic `document_sequences` `FOR UPDATE` locking and `checkout_idempotency_keys` prevent duplicate orders or overspent coupon redemptions under concurrent load.
