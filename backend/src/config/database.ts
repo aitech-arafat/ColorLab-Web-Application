@@ -84,6 +84,16 @@ export function mapDatabaseError(error: unknown): AppError {
         409,
         'FOREIGN_KEY_CONSTRAINT',
       );
+    case 'ECONNREFUSED':
+    case 'ETIMEDOUT':
+    case 'ENOTFOUND':
+    case 'EHOSTUNREACH':
+    case 'PROTOCOL_CONNECTION_LOST':
+      return new AppError(
+        'Database service is currently unavailable. Please verify MySQL connectivity.',
+        503,
+        'DATABASE_UNAVAILABLE',
+      );
     case 'ER_LOCK_DEADLOCK':
     case 'ER_LOCK_WAIT_TIMEOUT':
       return new AppError(

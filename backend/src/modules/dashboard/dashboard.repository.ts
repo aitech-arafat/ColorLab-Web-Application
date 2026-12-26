@@ -422,6 +422,123 @@ export class DashboardRepository {
       };
     }
 
+    // 7. Inventory Management (Phase 11 Live)
+    const canViewInventory = hasAnyPerm(
+      actor,
+      'inventory.view',
+      'inventory.manage',
+      'inventory.adjust',
+      'inventory.transfer',
+      'inventory.view_movements',
+    );
+    const canViewInventoryCosts = hasAnyPerm(actor, 'inventory.view_costs', 'reports.view_financial');
+    let inventorySummary: DashboardOverviewResponse['inventory'] = {
+      accessible: canViewInventory,
+      costsVisible: canViewInventoryCosts,
+      valuationMethod: 'unconfigured',
+      activeItems: 0,
+      lowStockCount: 0,
+      expiringBatchesCount: 0,
+      openQuarantines: 0,
+      pendingMaterialRequests: 0,
+      totalValuationBdt: null,
+    };
+
+    if (canViewInventory) {
+      const [valRow, invRow, lowRows] = await Promise.all([
+        queryRows<RowDataPacket[]>(
+          `SELECT setting_value FROM settings WHERE setting_key = 'inventory_valuation_method' LIMIT 1`,
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT
+             (SELECT COUNT(*) FROM inventory_items WHERE deleted_at IS NULL AND archived_at IS NULL AND is_active = 1) AS active_items,
+             (SELECT COALESCE(SUM(valuation_amount), 0) FROM stock_balances) AS total_valuation,
+             (SELECT COUNT(*) FROM quarantine_records WHERE status IN ('quarantined','partially_resolved')) AS open_quarantines,
+             (SELECT COUNT(*) FROM inventory_batches WHERE quality_status = 'released' AND remaining_qty > 0 AND expiry_date IS NOT NULL AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)) AS expiring_batches,
+             (SELECT COUNT(*) FROM production_material_requests WHERE status IN ('requested','pending_phase_11_inventory')) AS pending_mat_reqs`,
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT ii.id
+           FROM inventory_items ii
+           LEFT JOIN stock_balances sb ON sb.inventory_item_id = ii.id
+           WHERE ii.deleted_at IS NULL AND ii.archived_at IS NULL AND ii.is_active = 1
+             AND ii.item_classification NOT IN ('non_stock_service', 'outsourced_service')
+           GROUP BY ii.id, ii.reorder_level, ii.min_stock_level
+           HAVING (COALESCE(SUM(sb.quantity_on_hand), 0) - COALESCE(SUM(sb.quantity_reserved), 0) - COALESCE(SUM(sb.quantity_damaged), 0)) <= GREATEST(ii.reorder_level, ii.min_stock_level)
+              AND GREATEST(ii.reorder_level, ii.min_stock_level) > 0`,
+        ),
+      ]);
+      const valMethod = String(valRow[0]?.setting_value ?? 'unconfigured');
+      const normalizedVal =
+        valMethod === 'weighted_average' || valMethod === 'fifo' ? valMethod : 'unconfigured';
+      inventorySummary = {
+        accessible: true,
+        costsVisible: canViewInventoryCosts,
+        valuationMethod: normalizedVal,
+        activeItems: Number(invRow[0]?.active_items ?? 0),
+        lowStockCount: lowRows.length,
+        expiringBatchesCount: Number(invRow[0]?.expiring_batches ?? 0),
+        openQuarantines: Number(invRow[0]?.open_quarantines ?? 0),
+        pendingMaterialRequests: Number(invRow[0]?.pending_mat_reqs ?? 0),
+        totalValuationBdt:
+          canViewInventoryCosts && normalizedVal !== 'unconfigured'
+            ? Number(invRow[0]?.total_valuation ?? 0)
+            : null,
+      };
+    }
+
+    // 8. Suppliers & Purchase Management (Phase 11 Live)
+    const canViewPurchases = hasAnyPerm(
+      actor,
+      'purchases.view',
+      'purchases.create',
+      'purchases.approve',
+      'purchases.receive',
+      'suppliers.view',
+    );
+    const canViewPurchaseCosts = hasAnyPerm(
+      actor,
+      'purchases.view_costs',
+      'inventory.view_costs',
+      'reports.view_financial',
+    );
+    let purchasesSummary: DashboardOverviewResponse['purchases'] = {
+      accessible: canViewPurchases,
+      costsVisible: canViewPurchaseCosts,
+      suppliersCount: 0,
+      openRequisitions: 0,
+      pendingApprovalPos: 0,
+      openPos: 0,
+      pendingGrns: 0,
+      discrepancyInvoices: 0,
+      monthSpendBdt: null,
+    };
+
+    if (canViewPurchases) {
+      const [purRow] = await queryRows<RowDataPacket[]>(
+        `SELECT
+           (SELECT COUNT(*) FROM suppliers WHERE deleted_at IS NULL AND archived_at IS NULL AND status = 'active') AS active_suppliers,
+           (SELECT COUNT(*) FROM purchase_requisitions WHERE status IN ('submitted','approved')) AS open_reqs,
+           (SELECT COUNT(*) FROM purchase_orders WHERE approval_status = 'pending_approval' AND status <> 'cancelled') AS pending_pos,
+           (SELECT COUNT(*) FROM purchase_orders WHERE status IN ('ordered','partially_received')) AS open_pos,
+           (SELECT COUNT(*) FROM goods_receipts WHERE status IN ('draft','inspected')) AS pending_grns,
+           (SELECT COUNT(*) FROM supplier_invoices WHERE matching_status IN ('pending','quantity_mismatch','price_mismatch')) AS discrepancy_invoices,
+           (SELECT COALESCE(SUM(total_amount), 0) FROM purchase_orders WHERE status <> 'cancelled' AND order_date BETWEEN ? AND ?) AS range_spend`,
+        [range.startDateDhaka, range.endDateDhaka],
+      );
+      purchasesSummary = {
+        accessible: true,
+        costsVisible: canViewPurchaseCosts,
+        suppliersCount: Number(purRow?.active_suppliers ?? 0),
+        openRequisitions: Number(purRow?.open_reqs ?? 0),
+        pendingApprovalPos: Number(purRow?.pending_pos ?? 0),
+        openPos: Number(purRow?.open_pos ?? 0),
+        pendingGrns: Number(purRow?.pending_grns ?? 0),
+        discrepancyInvoices: Number(purRow?.discrepancy_invoices ?? 0),
+        monthSpendBdt: canViewPurchaseCosts ? Number(purRow?.range_spend ?? 0) : null,
+      };
+    }
+
     const primaryRole = actor.roles[0] || 'staff';
 
     return {
@@ -443,6 +560,8 @@ export class DashboardRepository {
       artwork: artworkSummary,
       crm: crmSummary,
       production: productionSummary,
+      inventory: inventorySummary,
+      purchases: purchasesSummary,
       futureModules: {
         productionManagement: {
           status: 'active_phase_10',
@@ -450,9 +569,9 @@ export class DashboardRepository {
           labelBn: 'প্রোডাকশন জব কার্ড, ১০ ধাপের ফ্লো, শিডিউল ও কোয়ালিটি কন্ট্রোল এখন সক্রিয়।',
         },
         inventoryManagement: {
-          status: 'reserved_phase_11',
-          labelEn: 'Stock Balances, Suppliers & Purchase Orders activate in Phase 11.',
-          labelBn: 'ইনভেন্টরি, সাপ্লায়ার ও ক্রয় ব্যবস্থাপনা Phase 11-এ সক্রিয় হবে।',
+          status: 'active_phase_11',
+          labelEn: 'Stock balances, warehouses, suppliers, POs, GRNs & 3-way matching are live.',
+          labelBn: 'ইনভেন্টরি, গুদাম, সাপ্লায়ার, ক্রয় আদেশ (PO), GRN ও ৩-ওয়ে ম্যাচিং এখন সক্রিয়।',
         },
         accountingAndPayments: {
           status: 'reserved_phase_12',
@@ -1058,6 +1177,116 @@ export class DashboardRepository {
       }
     }
 
+    // Low Stock & Expiring Batches (Phase 11 Inventory)
+    if (hasAnyPerm(actor, 'inventory.view', 'inventory.manage', 'inventory.adjust')) {
+      const [lowInv, expBatches] = await Promise.all([
+        queryRows<RowDataPacket[]>(
+          `SELECT ii.id, ii.sku, ii.name_en, ii.reorder_level, mu.unit_code,
+                  COALESCE(SUM(GREATEST(0, sb.quantity_on_hand - sb.quantity_reserved - sb.quantity_damaged)), 0) AS usable
+           FROM inventory_items ii
+           JOIN measurement_units mu ON mu.id = ii.unit_id
+           LEFT JOIN stock_balances sb ON sb.inventory_item_id = ii.id
+           WHERE ii.deleted_at IS NULL AND ii.archived_at IS NULL AND ii.is_active = 1
+             AND ii.item_classification NOT IN ('non_stock_service', 'outsourced_service')
+           GROUP BY ii.id, ii.sku, ii.name_en, ii.reorder_level, ii.min_stock_level, mu.unit_code
+           HAVING usable <= GREATEST(ii.reorder_level, ii.min_stock_level)
+              AND GREATEST(ii.reorder_level, ii.min_stock_level) > 0
+           ORDER BY usable ASC LIMIT 4`,
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT ib.id, ib.batch_number, ib.expiry_date, ii.sku, ii.name_en
+           FROM inventory_batches ib
+           JOIN inventory_items ii ON ii.id = ib.inventory_item_id
+           WHERE ib.quality_status = 'released' AND ib.remaining_qty > 0
+             AND ib.expiry_date IS NOT NULL AND ib.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+           ORDER BY ib.expiry_date ASC LIMIT 3`,
+        ),
+      ]);
+      for (const r of lowInv) {
+        items.push({
+          id: `inv-low-${r.id}`,
+          category: 'inventory',
+          severity: Number(r.usable) <= 0 ? 'urgent' : 'warning',
+          titleEn: `${Number(r.usable) <= 0 ? 'Out of stock' : 'Low stock'}: ${r.name_en} (${r.sku})`,
+          titleBn: `${Number(r.usable) <= 0 ? 'স্টক শূন্য' : 'স্টক কম'}: ${r.name_en} (${r.sku})`,
+          subtitleEn: `Available: ${Number(r.usable)} ${r.unit_code} · Reorder level: ${Number(r.reorder_level)}`,
+          subtitleBn: `উপলব্ধ: ${Number(r.usable)} ${r.unit_code} · রিঅর্ডার লেভেল: ${Number(r.reorder_level)}`,
+          referenceCode: String(r.sku),
+          targetRoute: `/admin/inventory?itemId=${r.id}`,
+          dueOrCreatedAt: new Date().toISOString(),
+        });
+      }
+      for (const b of expBatches) {
+        items.push({
+          id: `inv-exp-${b.id}`,
+          category: 'inventory',
+          severity: 'warning',
+          titleEn: `Batch expiring soon: ${b.batch_number} (${b.sku})`,
+          titleBn: `ব্যাচের মেয়াদ শীঘ্রই শেষ হচ্ছে: ${b.batch_number} (${b.sku})`,
+          subtitleEn: `${b.name_en} · Expires ${String(b.expiry_date).slice(0, 10)}`,
+          subtitleBn: `${b.name_en} · মেয়াদ ${String(b.expiry_date).slice(0, 10)}`,
+          referenceCode: String(b.batch_number),
+          targetRoute: `/admin/inventory?tab=reports`,
+          dueOrCreatedAt: new Date(b.expiry_date).toISOString(),
+        });
+      }
+    }
+
+    // Purchase Orders awaiting approval, Pending GRNs, & Invoice Discrepancies
+    if (hasAnyPerm(actor, 'purchases.view', 'purchases.approve', 'purchases.receive')) {
+      const canSeePurCosts = hasAnyPerm(
+        actor,
+        'purchases.view_costs',
+        'inventory.view_costs',
+        'reports.view_financial',
+      );
+      const [poRows, invDiscRows] = await Promise.all([
+        queryRows<RowDataPacket[]>(
+          `SELECT po.id, po.po_number, po.total_amount, po.created_at, s.name AS supplier_name
+           FROM purchase_orders po
+           JOIN suppliers s ON s.id = po.supplier_id
+           WHERE po.approval_status = 'pending_approval' AND po.status <> 'cancelled'
+           ORDER BY po.created_at ASC LIMIT 4`,
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT si.id, si.invoice_number, si.matching_status, si.created_at, po.po_number, s.name AS supplier_name
+           FROM supplier_invoices si
+           JOIN purchase_orders po ON po.id = si.purchase_order_id
+           JOIN suppliers s ON s.id = si.supplier_id
+           WHERE si.matching_status IN ('quantity_mismatch', 'price_mismatch')
+           ORDER BY si.created_at ASC LIMIT 4`,
+        ),
+      ]);
+      for (const po of poRows) {
+        items.push({
+          id: `po-appr-${po.id}`,
+          category: 'purchase',
+          severity: 'warning',
+          titleEn: `PO ${po.po_number} awaits approval`,
+          titleBn: `ক্রয় আদেশ ${po.po_number} অনুমোদনের অপেক্ষায়`,
+          subtitleEn: `Supplier: ${po.supplier_name}${canSeePurCosts ? ` · ৳${Number(po.total_amount ?? 0).toLocaleString()}` : ''}`,
+          subtitleBn: `সাপ্লায়ার: ${po.supplier_name}${canSeePurCosts ? ` · ৳${Number(po.total_amount ?? 0).toLocaleString()}` : ''}`,
+          referenceCode: String(po.po_number),
+          targetRoute: `/admin/purchases?tab=orders&poId=${po.id}`,
+          dueOrCreatedAt: new Date(po.created_at).toISOString(),
+        });
+      }
+      for (const inv of invDiscRows) {
+        items.push({
+          id: `inv-disc-${inv.id}`,
+          category: 'purchase',
+          severity: 'urgent',
+          titleEn: `3-Way Match Discrepancy: ${inv.invoice_number}`,
+          titleBn: `৩-ওয়ে ম্যাচিং অসামঞ্জস্য: ${inv.invoice_number}`,
+          subtitleEn: `${inv.supplier_name} · PO ${inv.po_number} (${String(inv.matching_status).replace(/_/g, ' ')})`,
+          subtitleBn: `${inv.supplier_name} · PO ${inv.po_number}`,
+          referenceCode: String(inv.invoice_number),
+          targetRoute: `/admin/purchases?tab=invoices`,
+          dueOrCreatedAt: new Date(inv.created_at).toISOString(),
+        });
+      }
+    }
+
     return items.slice(0, 24);
   }
 
@@ -1207,6 +1436,110 @@ export class DashboardRepository {
             subtitle: `Order ${r.order_number} · ${String(r.current_stage_key || 'pre_press').replace(/_/g, ' ')}`,
             statusLabel: String(r.status),
             targetRoute: `/admin/production?jobId=${r.id}`,
+          })),
+        });
+      }
+    }
+
+    // Inventory Items (Phase 11)
+    if (hasAnyPerm(actor, 'inventory.view', 'inventory.manage')) {
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT ii.id, ii.item_code, ii.sku, ii.name_en, ii.name_bn, ii.is_active, ic.name_en AS category_name
+         FROM inventory_items ii
+         JOIN inventory_categories ic ON ic.id = ii.inventory_category_id
+         WHERE ii.deleted_at IS NULL AND ii.archived_at IS NULL
+           AND (ii.sku LIKE ? OR ii.item_code LIKE ? OR ii.name_en LIKE ? OR ii.name_bn LIKE ? OR ii.barcode LIKE ?)
+         ORDER BY ii.updated_at DESC LIMIT 6`,
+        [like, like, like, like, like],
+      );
+      if (rows.length > 0) {
+        groups.push({
+          entityType: 'inventory_item',
+          labelEn: 'Inventory Items',
+          labelBn: 'ইনভেন্টরি আইটেম',
+          items: rows.map((r) => ({
+            id: Number(r.id),
+            title: `${r.name_en} (${r.sku})`,
+            subtitle: `${r.item_code || r.sku} · ${r.category_name}`,
+            statusLabel: r.is_active ? 'active' : 'inactive',
+            targetRoute: `/admin/inventory?itemId=${r.id}`,
+          })),
+        });
+      }
+    }
+
+    // Suppliers (Phase 11)
+    if (hasAnyPerm(actor, 'suppliers.view', 'suppliers.manage', 'purchases.view')) {
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT s.id, s.supplier_code, s.name, s.phone, s.status
+         FROM suppliers s
+         WHERE s.deleted_at IS NULL AND s.archived_at IS NULL
+           AND (s.supplier_code LIKE ? OR s.name LIKE ? OR s.phone LIKE ?)
+         ORDER BY s.updated_at DESC LIMIT 5`,
+        [like, like, like],
+      );
+      if (rows.length > 0) {
+        groups.push({
+          entityType: 'supplier',
+          labelEn: 'Suppliers & Vendors',
+          labelBn: 'সাপ্লায়ার ও ভেন্ডর',
+          items: rows.map((r) => ({
+            id: Number(r.id),
+            title: `${r.name} (${r.supplier_code})`,
+            subtitle: String(r.phone || ''),
+            statusLabel: String(r.status),
+            targetRoute: `/admin/suppliers?supplierId=${r.id}`,
+          })),
+        });
+      }
+    }
+
+    // Purchase Orders (Phase 11)
+    if (hasAnyPerm(actor, 'purchases.view', 'purchases.create', 'purchases.approve', 'purchases.receive')) {
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT po.id, po.po_number, po.status, po.approval_status, s.name AS supplier_name
+         FROM purchase_orders po
+         JOIN suppliers s ON s.id = po.supplier_id
+         WHERE po.po_number LIKE ? OR s.name LIKE ?
+         ORDER BY po.created_at DESC LIMIT 5`,
+        [like, like],
+      );
+      if (rows.length > 0) {
+        groups.push({
+          entityType: 'purchase_order',
+          labelEn: 'Purchase Orders',
+          labelBn: 'ক্রয় আদেশ (PO)',
+          items: rows.map((r) => ({
+            id: Number(r.id),
+            title: `${r.po_number} · ${r.supplier_name}`,
+            subtitle: `Approval: ${String(r.approval_status).replace(/_/g, ' ')}`,
+            statusLabel: String(r.status),
+            targetRoute: `/admin/purchases?tab=orders&poId=${r.id}`,
+          })),
+        });
+      }
+    }
+
+    // Warehouses (Phase 11)
+    if (hasAnyPerm(actor, 'inventory.view', 'inventory.manage_warehouses')) {
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT id, code, name, warehouse_type, is_active
+         FROM warehouses
+         WHERE is_archived = 0 AND (code LIKE ? OR name LIKE ?)
+         ORDER BY is_default DESC, name ASC LIMIT 4`,
+        [like, like],
+      );
+      if (rows.length > 0) {
+        groups.push({
+          entityType: 'warehouse',
+          labelEn: 'Warehouses',
+          labelBn: 'গুদামসমূহ',
+          items: rows.map((r) => ({
+            id: Number(r.id),
+            title: `${r.name} (${r.code})`,
+            subtitle: String(r.warehouse_type).replace(/_/g, ' '),
+            statusLabel: r.is_active ? 'active' : 'inactive',
+            targetRoute: `/admin/warehouses?warehouseId=${r.id}`,
           })),
         });
       }

@@ -1,0 +1,5 @@
+# ColorLab Printers v1.0.0-rc.1 (clp-1.0.0-rc.1-20261226062901) — SHA-256 Checksums
+# Generated: 2026-12-26T06:29:01.423Z
+0bdc44f2b190cab0d163c0c100bc232152b5c5060b5260f24f6822111c09dade  ColorLab-Printers-v1.0.0-rc.1-cPanel.zip  (2227415 bytes)
+7c074a5f79b0fb881b8f875dff842e7f0c3121fedec18aaba84202be2cc8c066  ColorLab-Printers-v1.0.0-rc.1-Source.zip  (17926432 bytes)
+1677c1c28712e556990a3524202ece1635827ff8235b1f9cbfc3812d43ed1755  ../sql/colorlab_printers_install.sql  (689717 bytes)

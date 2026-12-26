@@ -1,11 +1,11 @@
-# ColorLab Printers — Production-to-Inventory Boundary Contract (Phase 10 -> Phase 11)
+# ColorLab Printers — Production-to-Inventory Boundary Contract (Phase 10 → Phase 11 Integrated)
 
-Phase 10 intentionally implements material planning cleanly without bypassing or prematurely implementing Phase 11 Inventory, Suppliers & Purchases.
+Phase 10 material planning now integrates cleanly with Phase 11 Inventory & Warehouse Management while preserving canonical Phase 02 `stock_movement_types` (`purchase_in`, `production_consumption`, `wastage`, `stock_adjustment`, `return`, `transfer`).
 
-## Explicit Contract Schema
-- **Stock Movement Alignment:** `production_material_requests.stock_movement_type_key` references canonical Phase 02 `stock_movement_types` (`issue`, `return`, `wastage`) defined in `0010_inventory_management.sql`.
-- **Planned vs. Consumed Columns:** `production_material_requirements` separates:
+## Integrated Contract Schema
+- **Stock Movement Alignment:** Production material issues post `'production_consumption'`, floor returns post `'return'`, and production spoilage posts `'wastage'` in `stock_movements`, always keeping `stock_movement_types` limited to the 6 canonical blueprint keys.
+- **Planned vs. Consumed Columns:** `production_material_requirements` links `inventory_item_id` and separates:
   - Phase 10-owned planning fields: `net_required_quantity`, `planned_wastage_quantity`, `setup_wastage_quantity`, `planned_quantity`, `imposition_override_json`, `source_calculation_ref`.
-  - Phase 11-integrated execution columns: `reserved_quantity`, `issued_quantity`, `consumed_quantity`, `returned_quantity`, `wasted_quantity`, and `availability_status` (`unverified` until Phase 11 stock balances exist).
-- **Material Request Queue (`production_material_requests`):** Material reservations, store issues, additional press issues, returns, and wastage postings write durable `pending_phase_11_inventory` requests that Phase 11 Warehouse Management can fulfill idempotently into `stock_reservations` and `stock_movements` without altering Phase 10 job cards.
-- **Cost Completeness Boundary:** Material costing remains flagged `incomplete_pending_phase11_12` until Phase 11 batch issue valuation feeds `production_cost_records`.
+  - Phase 11-updated execution columns: `reserved_quantity`, `issued_quantity`, `consumed_quantity`, `returned_quantity`, `wasted_quantity`, and `availability_status` (live warehouse stock availability vs shortage flags).
+- **Material Request Fulfillment (`production_material_requests`):** Material reservations (`stock_reservations`), warehouse issues (`material_issues`), additional press issues, returns (`material_returns`), and wastage postings (`stock_movements` `'wastage'`) fulfill pending production requests idempotently inside `withTransaction()`.
+- **Valuation & Costing Boundary:** Material issues compute FIFO or Weighted Average unit cost from active `inventory_cost_layers` / `stock_balances` (or explicitly flag `'unconfigured'` valuation if `inventory_valuation_method = 'unconfigured'`) and feed `production_cost_records` cleanly; GL journal entries remain deferred to Phase 12.

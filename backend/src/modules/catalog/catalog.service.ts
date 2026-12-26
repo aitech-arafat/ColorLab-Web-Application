@@ -1,6 +1,7 @@
 import { AppError } from '../../errors/AppError.js';
 import type { AuthContextData } from '../auth/auth.types.js';
 import { mediaService } from '../media/media.service.js';
+import { seoService } from '../seo/seo.service.js';
 import { catalogRepository } from './catalog.repository.js';
 import { evaluatePublishReadiness } from './catalog.rules.js';
 import type {
@@ -79,7 +80,19 @@ export class CatalogService {
         throw new AppError('Please provide a valid URL-friendly product slug.', 400, 'INVALID_PRODUCT_SLUG');
       }
     }
-    return catalogRepository.updateProduct(actor, productId, payload, meta);
+    const previous = payload.slug !== undefined ? await catalogRepository.getProductById(productId) : null;
+    const updated = await catalogRepository.updateProduct(actor, productId, payload, meta);
+    if (previous && previous.slug && updated.slug && previous.slug !== updated.slug) {
+      seoService
+        .createAutoSlugRedirect({
+          entityType: 'product',
+          oldSlug: previous.slug,
+          newSlug: updated.slug,
+          actorUserId: actor.user.id,
+        })
+        .catch(() => undefined);
+    }
+    return updated;
   }
 
   async publishProduct(

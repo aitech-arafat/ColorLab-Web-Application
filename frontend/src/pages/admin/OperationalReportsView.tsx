@@ -1,232 +1,444 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Download, Info, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Bookmark,
+  Download,
+  FileSpreadsheet,
+  History,
+  Printer,
+  RefreshCw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { useLanguage } from '../../app/LanguageContext';
-import { ErpBarChart, ErpStatusBadge, formatBdt } from '../../components/admin/ErpPrimitives';
-import { erpApi } from '../../services/erpApi';
-import type { DashboardDatePreset, OperationalReportsData } from '../../types/erp';
+import { ErpBarChart, ErpEmptyState, ErpStatusBadge } from '../../components/admin/ErpPrimitives';
+import { PrintableDocumentModal } from '../../components/commerce/PrintableDocumentModal';
+import { phase14Api } from '../../services/phase14Api';
+import type {
+  ReportExportHistoryItem,
+  ReportRegistryItem,
+  ReportRunResult,
+  SavedReportItem,
+} from '../../types/phase14';
+
+type ReportTab = 'registry' | 'saved' | 'history';
 
 export function OperationalReportsView() {
   const { language } = useLanguage();
   const isBn = language === 'bn';
 
-  const [preset, setPreset] = useState<DashboardDatePreset>('last_30_days');
-  const [data, setData] = useState<OperationalReportsData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<ReportTab>('registry');
+  const [registry, setRegistry] = useState<ReportRegistryItem[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string>('executive_overview');
+  const [preset, setPreset] = useState<string>('last_30_days');
+  const [reportData, setReportData] = useState<ReportRunResult | null>(null);
+  const [savedReports, setSavedReports] = useState<SavedReportItem[]>([]);
+  const [exportHistory, setExportHistory] = useState<ReportExportHistoryItem[]>([]);
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const loadRegistry = useCallback(async () => {
+    try {
+      const res = await phase14Api.listReportRegistry();
+      setRegistry(res.items);
+      if (res.items.length > 0 && !res.items.some((r) => r.key === selectedKey)) {
+        setSelectedKey(res.items[0].key);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load report registry.');
+    }
+  }, [selectedKey]);
+
+  const loadReport = useCallback(async () => {
+    if (!selectedKey) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await erpApi.getOperationalReports({ preset });
-      setData(res);
+      const res = await phase14Api.runReport(selectedKey, { preset });
+      setReportData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load operational reports.');
+      setError(err instanceof Error ? err.message : 'Failed to run report.');
     } finally {
       setLoading(false);
     }
-  }, [preset]);
+  }, [selectedKey, preset]);
+
+  const loadSavedAndHistory = useCallback(async () => {
+    try {
+      if (tab === 'saved') {
+        const res = await phase14Api.listSavedReports();
+        setSavedReports(res.items);
+      } else if (tab === 'history') {
+        const res = await phase14Api.listExportHistory();
+        setExportHistory(res.items);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load data.');
+    }
+  }, [tab]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadRegistry();
+  }, [loadRegistry]);
+
+  useEffect(() => {
+    if (tab === 'registry') void loadReport();
+    else void loadSavedAndHistory();
+  }, [tab, loadReport, loadSavedAndHistory]);
+
+  const filteredRegistry = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return registry;
+    return registry.filter(
+      (r) =>
+        r.titleEn.toLowerCase().includes(q) ||
+        r.titleBn.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q),
+    );
+  }, [registry, searchTerm]);
+
+  const chartData = useMemo(() => {
+    if (!reportData || reportData.rows.length === 0) return [];
+    const numCol = reportData.columns.find((c) => typeof reportData.rows[0]?.[c] === 'number');
+    const labelCol = reportData.columns.find((c) => c !== numCol) || reportData.columns[0];
+    if (!numCol) return [];
+    return reportData.rows.slice(0, 10).map((r) => ({
+      label: String(r[labelCol] ?? '—'),
+      value: Number(r[numCol] ?? 0),
+      secondaryLabel: String(r[numCol] ?? 0),
+    }));
+  }, [reportData]);
+
+  const handleSaveCurrent = async () => {
+    if (!reportData) return;
+    setNotice(null);
+    setError(null);
+    try {
+      await phase14Api.createSavedReport({
+        reportKey: reportData.report.key,
+        titleEn: `${reportData.report.titleEn} (${preset.replace(/_/g, ' ')})`,
+        titleBn: `${reportData.report.titleBn} (${preset})`,
+        filters: { preset },
+        defaultFormat: 'csv',
+        isShared: false,
+      });
+      setNotice(isBn ? 'রিপোর্ট কনফিগারেশন সংরক্ষিত হয়েছে।' : 'Report configuration saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save report.');
+    }
+  };
+
+  const handlePrint = async () => {
+    if (!reportData) return;
+    try {
+      const html = await phase14Api.fetchPrintableReportHtml(reportData.report.key, {
+        preset,
+        lang: language,
+      });
+      setPrintHtml(html);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to build printable view.');
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <BarChart3 className="w-5 h-5 text-[#F28C28]" />
-          <div>
-            <h2 className="text-lg font-bold text-[#142B4A]">
-              {isBn ? 'অপারেশনাল রিপোর্ট ও কাস্টমার বিশ্লেষণ' : 'Operational Reports & Analytics'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {data ? `${data.range.startDateDhaka} → ${data.range.endDateDhaka} (Asia/Dhaka)` : 'Asia/Dhaka'}
-            </p>
+    <div className="space-y-5">
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <BarChart3 className="w-5 h-5 text-[#F28C28]" />
+            <div>
+              <h2 className="text-lg font-bold text-[#142B4A]">
+                {isBn ? 'সেন্ট্রালাইজড রিপোর্টিং সেন্টার' : 'Centralized Reporting Center'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {reportData
+                  ? `${reportData.range.startDateDhaka} → ${reportData.range.endDateDhaka} (Asia/Dhaka)`
+                  : 'Asia/Dhaka'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(['last_7_days', 'last_30_days', 'this_month', 'this_year'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPreset(p)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                preset === p ? 'bg-[#142B4A] text-white' : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {p.replace(/_/g, ' ')}
-            </button>
-          ))}
-          <a
-            href="/api/v1/admin/customers/export"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F28C28] text-white text-xs font-semibold"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{isBn ? 'কাস্টমার CSV এক্সপোর্ট' : 'Export Customers CSV'}</span>
-          </a>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-            aria-label="Refresh reports"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {([
+              { key: 'registry', en: 'Report Library', bn: 'রিপোর্ট লাইব্রেরি', icon: BarChart3 },
+              { key: 'saved', en: 'Saved Reports', bn: 'সংরক্ষিত রিপোর্ট', icon: Bookmark },
+              { key: 'history', en: 'Export History', bn: 'এক্সপোর্ট ইতিহাস', icon: History },
+            ] as const).map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                    tab === t.key ? 'bg-[#142B4A] text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{isBn ? t.bn : t.en}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
+      {notice ? (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 text-sm">
+          {notice}
+        </div>
+      ) : null}
       {error ? (
         <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 text-sm">
           {error}
         </div>
       ) : null}
 
-      {data ? (
-        <>
-          <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
-            <Info className="w-4 h-4 text-[#F28C28] shrink-0 mt-0.5" />
-            <p className="text-xs text-slate-700 leading-relaxed">
-              {data.reservedFinancialStatementsNoteEn}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <ErpBarChart
-              title={isBn ? 'স্ট্যাটাস অনুযায়ী অর্ডার বণ্টন' : 'Orders by Status'}
-              data={data.orderStatusSummary.map((o) => ({
-                label: isBn ? o.nameBn : o.nameEn,
-                value: o.count,
-                secondaryLabel: String(o.count),
-              }))}
-              emptyLabel={isBn ? 'কোনো অর্ডার ডাটা নেই।' : 'No orders recorded in this period.'}
-            />
-            <ErpBarChart
-              title={isBn ? 'গ্রুপ অনুযায়ী কাস্টমার সংখ্যা' : 'Customer Group Performance'}
-              data={data.customerGroupPerformance.map((g) => ({
-                label: isBn ? g.nameBn : g.nameEn,
-                value: g.customerCount,
-                secondaryLabel:
-                  g.orderValue !== null
-                    ? `${g.customerCount} (${g.orderCount} orders · ${formatBdt(g.orderValue)})`
-                    : `${g.customerCount} (${g.orderCount} orders)`,
-              }))}
-              emptyLabel={isBn ? 'কোনো গ্রুপ ডাটা নেই।' : 'No customer groups with activity yet.'}
-              color="#F28C28"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#142B4A]">
-                {isBn ? 'কাস্টমার অর্ডার ফ্রিকোয়েন্সি' : 'Customer Order Frequency'}
-              </h3>
-              <div className="space-y-2 text-xs">
-                {data.customerOrderFrequency.map((f) => (
-                  <div key={f.bucket} className="flex items-center justify-between">
-                    <span className="text-slate-600">{isBn ? f.labelBn : f.labelEn}</span>
-                    <span className="font-bold tabular-nums text-[#142B4A]">{f.count}</span>
+      {tab === 'registry' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-3 space-y-3 h-fit">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={isBn ? 'রিপোর্ট খুঁজুন...' : 'Search reports...'}
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+              />
+            </div>
+            <div className="space-y-1 max-h-[520px] overflow-y-auto">
+              {filteredRegistry.map((r) => (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => setSelectedKey(r.key)}
+                  className={`w-full text-left p-3 rounded-lg text-xs cursor-pointer transition-colors ${
+                    selectedKey === r.key
+                      ? 'bg-[#142B4A] text-white'
+                      : 'hover:bg-slate-50 text-[#142B4A]'
+                  }`}
+                >
+                  <div className="font-semibold">{isBn ? r.titleBn : r.titleEn}</div>
+                  <div
+                    className={`text-[11px] capitalize ${
+                      selectedKey === r.key ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    {r.category}
                   </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 space-y-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(['today', 'last_7_days', 'last_30_days', 'this_month', 'this_year'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPreset(p)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                      preset === p ? 'bg-[#F28C28] text-white' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {p.replace(/_/g, ' ')}
+                  </button>
                 ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`/api/v1/admin/reports/${encodeURIComponent(selectedKey)}/export?format=csv&preset=${encodeURIComponent(preset)}&lang=${language}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#142B4A] hover:bg-slate-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </a>
+                <a
+                  href={`/api/v1/admin/reports/${encodeURIComponent(selectedKey)}/export?format=xlsx&preset=${encodeURIComponent(preset)}&lang=${language}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#142B4A] hover:bg-slate-50"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>XLSX</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handlePrint()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#142B4A] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{isBn ? 'প্রিন্ট' : 'Print A4'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveCurrent()}
+                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Save report configuration"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-[#F28C28]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void loadReport()}
+                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Refresh report"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#142B4A]">
-                {isBn ? 'কোটেশন অবস্থা' : 'Quotations by Status'}
-              </h3>
-              <div className="space-y-2">
-                {data.quotationStatusSummary.map((q) => (
-                  <div key={q.status} className="flex items-center justify-between text-xs">
-                    <ErpStatusBadge status={q.status} />
-                    <span className="font-bold tabular-nums text-[#142B4A]">{q.count}</span>
-                  </div>
-                ))}
-                {data.quotationStatusSummary.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    {isBn ? 'এই সময়ে কোনো কোটেশন নেই।' : 'No quotations in range.'}
+            {reportData ? (
+              <>
+                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+                  <h3 className="text-base font-bold text-[#142B4A]">
+                    {isBn ? reportData.report.titleBn : reportData.report.titleEn}
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    {isBn ? reportData.report.descriptionBn : reportData.report.descriptionEn}
                   </p>
+                </div>
+
+                {chartData.length > 0 ? (
+                  <ErpBarChart
+                    title={isBn ? 'ভিজ্যুয়াল সারসংক্ষেপ' : 'Visual Breakdown'}
+                    data={chartData}
+                    emptyLabel={isBn ? 'কোনো ডাটা নেই।' : 'No data available.'}
+                  />
                 ) : null}
-              </div>
-            </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#142B4A]">
-                {isBn ? 'সিআরএম ফলো-আপ ও ডিজাইনার ওয়ার্কলোড' : 'CRM Follow-ups & Workload'}
-              </h3>
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{isBn ? 'অপেক্ষমাণ ফলো-আপ' : 'Pending Follow-ups'}</span>
-                  <span className="font-bold tabular-nums">{data.followUpSummary.pending}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{isBn ? 'সম্পন্ন ফলো-আপ' : 'Completed in Range'}</span>
-                  <span className="font-bold tabular-nums text-emerald-700">
-                    {data.followUpSummary.completedInRange}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{isBn ? 'বিলম্বিত ফলো-আপ' : 'Overdue Follow-ups'}</span>
-                  <span className="font-bold tabular-nums text-rose-700">
-                    {data.followUpSummary.overdueCurrent}
-                  </span>
-                </div>
-              </div>
-              {data.artworkWorkloadSummary.length > 0 ? (
-                <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-500 uppercase">
-                    {isBn ? 'ডিজাইনার সক্রিয় কাজ' : 'Active Designer Queue'}
+                {reportData.rows.length === 0 ? (
+                  <ErpEmptyState
+                    title={isBn ? 'কোনো রেকর্ড নেই' : 'No Live Records in Period'}
+                    description={
+                      isBn
+                        ? 'নির্বাচিত সময়সীমায় এই রিপোর্টের জন্য MySQL-এ কোনো প্রকৃত ডাটা পাওয়া যায়নি।'
+                        : reportData.emptyMessage || 'No live MySQL records match the selected filters.'
+                    }
+                  />
+                ) : (
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                          {reportData.columns.map((c) => (
+                            <th key={c} className="text-left p-3 font-semibold uppercase">
+                              {c.replace(/_/g, ' ')}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {reportData.rows.map((row, idx) => (
+                          <tr key={idx}>
+                            {reportData.columns.map((c) => (
+                              <td key={c} className="p-3 tabular-nums text-[#142B4A]">
+                                {String(row[c] ?? '—')}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  {data.artworkWorkloadSummary.slice(0, 4).map((w, idx) => (
-                    <div key={`${w.designerId ?? 'unassigned'}-${idx}`} className="flex justify-between text-xs">
-                      <span className="text-slate-700 truncate">{w.designerName}</span>
-                      <span className="font-semibold tabular-nums">{w.activeCount}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+                )}
+              </>
+            ) : null}
           </div>
+        </div>
+      ) : null}
 
-          {data.productOrderSummary.length > 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#142B4A]">
-                {isBn ? 'জনপ্রিয় প্রিন্টিং পণ্য' : 'Top Printing Products in Period'}
-              </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="text-left py-2 font-medium">{isBn ? 'পণ্য' : 'Product'}</th>
-                      <th className="text-right py-2 font-medium">{isBn ? 'অর্ডার' : 'Orders'}</th>
-                      <th className="text-right py-2 font-medium">{isBn ? 'মোট ইউনিট' : 'Units'}</th>
-                      {data.canFinancial ? (
-                        <th className="text-right py-2 font-medium">{isBn ? 'অর্ডার মূল্য' : 'Order Value'}</th>
-                      ) : null}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.productOrderSummary.map((p, idx) => (
-                      <tr key={`${p.productId ?? 'custom'}-${idx}`}>
-                        <td className="py-2 font-medium text-[#142B4A]">
-                          {isBn ? p.nameBn : p.nameEn}
-                        </td>
-                        <td className="py-2 text-right tabular-nums">{p.orderCount}</td>
-                        <td className="py-2 text-right tabular-nums">{p.totalUnits}</td>
-                        {data.canFinancial ? (
-                          <td className="py-2 text-right font-semibold tabular-nums">
-                            {formatBdt(p.orderValue)}
-                          </td>
-                        ) : null}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      {tab === 'saved' ? (
+        savedReports.length === 0 ? (
+          <ErpEmptyState
+            title={isBn ? 'কোনো সংরক্ষিত রিপোর্ট নেই' : 'No Saved Reports'}
+            description={isBn ? 'রিপোর্ট লাইব্রেরি থেকে বুকমার্ক আইকনে ক্লিক করে সংরক্ষণ করুন।' : 'Save any report configuration from the Report Library for quick access.'}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {savedReports.map((sr) => (
+              <div key={sr.id} className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-[#142B4A]">{isBn ? sr.titleBn : sr.titleEn}</div>
+                  <div className="text-[11px] text-slate-500">{sr.reportKey} · {sr.defaultFormat.toUpperCase()}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedKey(sr.reportKey);
+                      setPreset(String(sr.filters?.preset ?? 'last_30_days'));
+                      setTab('registry');
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#142B4A] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {isBn ? 'খুলুন' : 'Open'}
+                  </button>
+                  {sr.isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => void phase14Api.deleteSavedReport(sr.id).then(loadSavedAndHistory)}
+                      className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-50 cursor-pointer"
+                      aria-label="Delete saved report"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
-        </>
+            ))}
+          </div>
+        )
+      ) : null}
+
+      {tab === 'history' ? (
+        exportHistory.length === 0 ? (
+          <ErpEmptyState
+            title={isBn ? 'কোনো এক্সপোর্ট ইতিহাস নেই' : 'No Export History Yet'}
+            description={isBn ? 'CSV, XLSX বা প্রিন্ট করলে অডিট লগ এখানে দেখা যাবে।' : 'Completed CSV, XLSX, and printable exports appear here.'}
+          />
+        ) : (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <th className="text-left p-3">Time (UTC)</th>
+                  <th className="text-left p-3">Report</th>
+                  <th className="text-left p-3">Format</th>
+                  <th className="text-right p-3">Rows</th>
+                  <th className="text-left p-3">Status</th>
+                  <th className="text-left p-3">By</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {exportHistory.map((h) => (
+                  <tr key={h.id}>
+                    <td className="p-3 tabular-nums">{new Date(h.createdAt).toLocaleString()}</td>
+                    <td className="p-3 font-mono">{h.reportKey}</td>
+                    <td className="p-3 uppercase">{h.exportFormat}</td>
+                    <td className="p-3 text-right tabular-nums">{h.rowCount}</td>
+                    <td className="p-3"><ErpStatusBadge status={h.status} /></td>
+                    <td className="p-3">{h.generatedByName || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : null}
+
+      {printHtml ? (
+        <PrintableDocumentModal
+          open={Boolean(printHtml)}
+          title={isBn ? 'প্রিন্টযোগ্য রিপোর্ট (A4)' : 'Printable Report (A4)'}
+          htmlContent={printHtml}
+          onClose={() => setPrintHtml(null)}
+        />
       ) : null}
     </div>
   );

@@ -14,24 +14,37 @@ import { CustomerGroupsView } from './admin/CustomerGroupsView';
 import { CustomerProfileView } from './admin/CustomerProfileView';
 import { CustomersDirectoryView } from './admin/CustomersDirectoryView';
 import { ErpDashboardView } from './admin/ErpDashboardView';
+import { InventoryManagementView } from './admin/InventoryManagementView';
 import { NotificationCenterView } from './admin/NotificationCenterView';
 import { OperationalReportsView } from './admin/OperationalReportsView';
 import { OrderManagementView } from './admin/OrderManagementView';
 import { PricingManagementView } from './admin/PricingManagementView';
 import { ProductManagementView } from './admin/ProductManagementView';
 import { ProductionManagementView } from './admin/ProductionManagementView';
+import { PurchaseManagementView } from './admin/PurchaseManagementView';
 import { QuotationManagementView } from './admin/QuotationManagementView';
 import { RoleMatrixView } from './admin/RoleMatrixView';
+import { SeoManagerView } from './admin/SeoManagerView';
+import { SupplierManagementView } from './admin/SupplierManagementView';
+import { SystemSettingsView } from './admin/SystemSettingsView';
 import { UserManagementView } from './admin/UserManagementView';
+import { AccountingManagementView } from './admin/accounting/AccountingManagementView';
+import { DeliveryManagementView } from './admin/delivery/DeliveryManagementView';
+import { DeliveryStaffWorkspaceView } from './admin/delivery/DeliveryStaffWorkspaceView';
+import { WarehouseManagementView } from './admin/WarehouseManagementView';
 import { CustomerAddressesView } from './customer/CustomerAddressesView';
 import { CustomerArtworkView } from './customer/CustomerArtworkView';
+import { CustomerDeliveriesView } from './customer/CustomerDeliveriesView';
+import { CustomerInvoicesView } from './customer/CustomerInvoicesView';
 import { CustomerOrdersView } from './customer/CustomerOrdersView';
 import { CustomerOverviewView } from './customer/CustomerOverviewView';
+import { CustomerPaymentsView } from './customer/CustomerPaymentsView';
 import { CustomerQuotationsView } from './customer/CustomerQuotationsView';
 
 const CUSTOMER_PHASE_MAP: Record<CustomerSectionKey, { titleEn: string; titleBn: string; phase: string }> = {
   overview: { titleEn: 'Customer Dashboard Overview', titleBn: 'কাস্টমার ড্যাশবোর্ড', phase: 'Phase 09' },
   orders: { titleEn: 'Order Placement & Timeline Tracking', titleBn: 'অর্ডার ও ট্র্যাকিং', phase: 'Phase 07' },
+  deliveries: { titleEn: 'My Deliveries & Tracking', titleBn: 'আমার ডেলিভারি', phase: 'Phase 13' },
   quotations: { titleEn: 'Custom Quotations', titleBn: 'কাস্টম কোটেশন', phase: 'Phase 07' },
   artwork: { titleEn: 'Artwork Upload & Proof Approval', titleBn: 'আর্টওয়ার্ক আপলোড ও অনুমোদন', phase: 'Phase 08' },
   payments: { titleEn: 'Payment History & Receipts', titleBn: 'পেমেন্ট ইতিহাস', phase: 'Phase 12' },
@@ -42,7 +55,7 @@ const CUSTOMER_PHASE_MAP: Record<CustomerSectionKey, { titleEn: string; titleBn:
 
 const ADMIN_PHASE_MAP: Record<AdminSectionKey, { titleEn: string; titleBn: string; phase: string }> = {
   dashboard: { titleEn: 'Live MySQL Business KPIs', titleBn: 'লাইভ বিজনেস পরিসংখ্যান', phase: 'Phase 09' },
-  notifications: { titleEn: 'Notifications Center', titleBn: 'নোটিফিকেশন কেন্দ্র', phase: 'Phase 09' },
+  notifications: { titleEn: 'Notifications Management & Templates', titleBn: 'নোটিফিকেশন ও টেমপ্লেট ব্যবস্থাপনা', phase: 'Phase 14' },
   orders: { titleEn: 'Orders Management', titleBn: 'অর্ডার ব্যবস্থাপনা', phase: 'Phase 07' },
   quotations: { titleEn: 'Custom Quotations', titleBn: 'কাস্টম কোটেশন', phase: 'Phase 07' },
   coupons: { titleEn: 'Coupons & Promo Codes', titleBn: 'কুপন ও অফার', phase: 'Phase 07' },
@@ -54,13 +67,18 @@ const ADMIN_PHASE_MAP: Record<AdminSectionKey, { titleEn: string; titleBn: strin
   pricing: { titleEn: 'Database-Driven Pricing Rules', titleBn: 'ডায়নামিক প্রাইসিং নিয়ম', phase: 'Phase 06' },
   artwork: { titleEn: 'Designer Review & Revisions', titleBn: 'ডিজাইনার রিভিউ ও রিভিশন', phase: 'Phase 08' },
   production: { titleEn: 'Job Cards, 10 Stages & Wastage', titleBn: 'জব কার্ড ও প্রোডাকশন', phase: 'Phase 10' },
-  inventory: { titleEn: 'Inventory, Suppliers & Purchases', titleBn: 'ইনভেন্টরি ও সাপ্লায়ার', phase: 'Phase 11' },
+  inventory: { titleEn: 'Inventory, Stock Ledger & Barcodes', titleBn: 'ইনভেন্টরি ও স্টক লেজার', phase: 'Phase 11' },
+  warehouses: { titleEn: 'Warehouses, Bins & Staff Scoping', titleBn: 'ওয়্যারহাউস ও বিন ব্যবস্থাপনা', phase: 'Phase 11' },
+  suppliers: { titleEn: 'Supplier Directory & Scorecards', titleBn: 'সাপ্লায়ার ব্যবস্থাপনা', phase: 'Phase 11' },
+  purchases: { titleEn: 'Purchase Orders, GRN & 3-Way Match', titleBn: 'ক্রয় ও জিআরএন ব্যবস্থাপনা', phase: 'Phase 11' },
   accounting: { titleEn: 'Double-Entry Accounting & Payments', titleBn: 'ডাবল-এন্ট্রি অ্যাকাউন্টিং', phase: 'Phase 12' },
   delivery: { titleEn: 'Delivery Zones & Shipments', titleBn: 'ডেলিভারি ব্যবস্থাপনা', phase: 'Phase 13' },
+  delivery_my_work: { titleEn: 'My Assigned Deliveries', titleBn: 'আমার ডেলিভারি কাজ', phase: 'Phase 13' },
   staff: { titleEn: 'Users & Staff Management', titleBn: 'ব্যবহারকারী ও স্টাফ', phase: 'Phase 03' },
   roles: { titleEn: '11-Role RBAC Permissions', titleBn: '১১টি রোল পারমিশন', phase: 'Phase 03' },
-  reports: { titleEn: 'Operational Analytics & Reports', titleBn: 'অপারেশনাল রিপোর্ট', phase: 'Phase 09' },
+  reports: { titleEn: 'Centralized Reports & Exports', titleBn: 'সেন্ট্রালাইজড রিপোর্ট ও এক্সপোর্ট', phase: 'Phase 14' },
   audit_logs: { titleEn: 'Unified Security & Activity Audit Logs', titleBn: 'নিরাপত্তা ও অডিট লগ', phase: 'Phase 09' },
+  seo: { titleEn: 'SEO Manager & Technical SEO', titleBn: 'এসইও ম্যানেজার ও টেকনিক্যাল এসইও', phase: 'Phase 16.1' },
   settings: { titleEn: 'System Settings & Configuration', titleBn: 'সিস্টেম সেটিংস', phase: 'Phase 14' },
   profile: { titleEn: 'My Profile & Active Sessions', titleBn: 'প্রোফাইল ও সক্রিয় সেশন', phase: 'Phase 03' },
 };
@@ -96,10 +114,16 @@ export function CustomerPortalFoundationPage() {
         <CustomerOverviewView />
       ) : section === 'orders' ? (
         <CustomerOrdersView />
+      ) : section === 'deliveries' ? (
+        <CustomerDeliveriesView />
       ) : section === 'quotations' ? (
         <CustomerQuotationsView />
       ) : section === 'artwork' ? (
         <CustomerArtworkView />
+      ) : section === 'payments' ? (
+        <CustomerPaymentsView />
+      ) : section === 'invoices' ? (
+        <CustomerInvoicesView />
       ) : section === 'addresses' ? (
         <CustomerAddressesView />
       ) : section === 'settings' ? (
@@ -161,17 +185,22 @@ const ADMIN_SLUG_MAP: Record<string, AdminSectionKey> = {
   artwork: 'artwork',
   production: 'production',
   inventory: 'inventory',
+  warehouses: 'warehouses',
+  suppliers: 'suppliers',
+  purchases: 'purchases',
   accounting: 'accounting',
   delivery: 'delivery',
   staff: 'staff',
   roles: 'roles',
   reports: 'reports',
   'audit-logs': 'audit_logs',
+  seo: 'seo',
   settings: 'settings',
   profile: 'profile',
 };
 
 function resolveAdminSectionFromPath(pathname: string): AdminSectionKey {
+  if (/^\/admin\/delivery\/my-work(\/|$)/.test(pathname)) return 'delivery_my_work';
   const clean = pathname.replace(/^\/admin\/?/, '');
   const slug = clean.split('/')[0] || '';
   return ADMIN_SLUG_MAP[slug] || 'dashboard';
@@ -228,12 +257,30 @@ export function AdminPortalFoundationPage() {
         <ArtworkManagementView />
       ) : section === 'production' ? (
         <ProductionManagementView />
+      ) : section === 'inventory' ? (
+        <InventoryManagementView />
+      ) : section === 'warehouses' ? (
+        <WarehouseManagementView />
+      ) : section === 'suppliers' ? (
+        <SupplierManagementView />
+      ) : section === 'purchases' ? (
+        <PurchaseManagementView />
+      ) : section === 'accounting' ? (
+        <AccountingManagementView />
+      ) : section === 'delivery' ? (
+        <DeliveryManagementView />
+      ) : section === 'delivery_my_work' ? (
+        <DeliveryStaffWorkspaceView />
       ) : section === 'staff' ? (
         <UserManagementView />
       ) : section === 'roles' ? (
         <RoleMatrixView />
       ) : section === 'audit_logs' ? (
         <AuditLogViewerView />
+      ) : section === 'seo' ? (
+        <SeoManagerView />
+      ) : section === 'settings' ? (
+        <SystemSettingsView />
       ) : section === 'profile' ? (
         <AccountSecurityPanel />
       ) : (
@@ -246,8 +293,8 @@ export function AdminPortalFoundationPage() {
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
             {language === 'en'
-              ? `This ERP module activates in ${meta.phase} with live MySQL tables and strict RBAC enforcement. Dashboard KPIs, Customers 360°, Customer Groups, CRM, Audit Logs, Operational Reports, Orders, Quotations, Coupons, Products, Pricing, Artwork, Production Job Cards & QC, Staff, and RBAC Matrix are live now.`
-              : `এই ইআরপি মডিউলটি ${meta.phase}-এ সক্রিয় হবে। ড্যাশবোর্ড, কাস্টমার ডিরেক্টরি, সিআরএম, অডিট লগ, রিপোর্ট, অর্ডার, কোটেশন, কুপন, পণ্য, প্রাইসিং, আর্টওয়ার্ক, প্রোডাকশন জব কার্ড ও কিউসি এবং স্টাফ ব্যবস্থাপনা বর্তমানে সক্রিয় রয়েছে।`}
+              ? `This ERP module activates in ${meta.phase} with live MySQL tables and strict RBAC enforcement.`
+              : `এই ইআরপি মডিউলটি ${meta.phase}-এ সক্রিয় হবে।`}
           </p>
           <div className="pt-2 flex flex-wrap gap-3">
             <button
@@ -259,21 +306,12 @@ export function AdminPortalFoundationPage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/admin/customers')}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-[#142B4A] text-sm font-medium cursor-pointer"
+              onClick={() => navigate('/admin/audit-logs')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-[#142B4A] text-sm font-medium cursor-pointer"
             >
-              {language === 'en' ? 'Open Customers CRM' : 'কাস্টমার সিআরএম'}
+              <ScrollText className="w-4 h-4 text-[#F28C28]" />
+              <span>{language === 'en' ? 'Open Audit Logs' : 'অডিট লগ খুলুন'}</span>
             </button>
-            {section === 'settings' && (
-              <button
-                type="button"
-                onClick={() => navigate('/admin/audit-logs')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-[#142B4A] text-sm font-medium cursor-pointer"
-              >
-                <ScrollText className="w-4 h-4 text-[#F28C28]" />
-                <span>{language === 'en' ? 'Open Audit Logs' : 'অডিট লগ খুলুন'}</span>
-              </button>
-            )}
           </div>
         </div>
       )}

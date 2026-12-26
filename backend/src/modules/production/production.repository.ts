@@ -513,7 +513,16 @@ export class ProductionRepository {
         cardIds,
       ),
       queryRows<RowDataPacket[]>(
-        `SELECT pmr.* FROM production_material_requirements pmr
+        `SELECT pmr.*,
+                ii.sku AS inventory_sku,
+                ii.name_en AS inventory_item_name_en,
+                ii.name_bn AS inventory_item_name_bn,
+                (SELECT COALESCE(SUM(GREATEST(0, sb.quantity_on_hand - sb.quantity_reserved - sb.quantity_damaged)), 0)
+                 FROM stock_balances sb
+                 WHERE sb.inventory_item_id = pmr.inventory_item_id) AS usable_available,
+                (SELECT COUNT(*) FROM material_issue_items mii WHERE mii.material_requirement_id = pmr.id) AS material_issue_count
+         FROM production_material_requirements pmr
+         LEFT JOIN inventory_items ii ON ii.id = pmr.inventory_item_id
          WHERE pmr.job_card_id IN (${placeholders})
          ORDER BY pmr.id ASC`,
         cardIds,

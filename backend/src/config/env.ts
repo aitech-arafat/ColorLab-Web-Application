@@ -92,6 +92,100 @@ const envSchema = z.object({
     .min(102400)
     .max(25 * 1024 * 1024)
     .default(10 * 1024 * 1024),
+  INVENTORY_ITEM_CODE_PREFIX: z.string().trim().min(2).max(20).default('CLP-ITEM-'),
+  SUPPLIER_CODE_PREFIX: z.string().trim().min(2).max(20).default('CLP-SUP-'),
+  PURCHASE_REQ_PREFIX: z.string().trim().min(2).max(20).default('CLP-PRQ-'),
+  SUPPLIER_QUOTATION_PREFIX: z.string().trim().min(2).max(20).default('CLP-SQT-'),
+  PO_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-PO-'),
+  GRN_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-GRN-'),
+  INV_MOVEMENT_PREFIX: z.string().trim().min(2).max(20).default('CLP-MOV-'),
+  STOCK_COUNT_PREFIX: z.string().trim().min(2).max(20).default('CLP-CNT-'),
+  TRANSFER_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-TRF-'),
+  STOCK_ADJUSTMENT_PREFIX: z.string().trim().min(2).max(20).default('CLP-ADJ-'),
+  MATERIAL_ISSUE_PREFIX: z.string().trim().min(2).max(20).default('CLP-MIS-'),
+  MATERIAL_RETURN_PREFIX: z.string().trim().min(2).max(20).default('CLP-MRT-'),
+  SUPPLIER_RETURN_PREFIX: z.string().trim().min(2).max(20).default('CLP-PRT-'),
+  OPENING_STOCK_PREFIX: z.string().trim().min(2).max(20).default('CLP-OPN-'),
+  FINISHED_GOODS_RECEIPT_PREFIX: z.string().trim().min(2).max(20).default('CLP-FGR-'),
+  QUARANTINE_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-QRN-'),
+  INVENTORY_DOCUMENTS_DIR: z.string().trim().optional().default('storage/private/inventory-documents'),
+  INVENTORY_DOC_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(102400)
+    .max(25 * 1024 * 1024)
+    .default(10 * 1024 * 1024),
+  INVENTORY_IMPORT_MAX_ROWS: z.coerce.number().int().min(10).max(2000).default(500),
+  INVOICE_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-INV-'),
+  PROFORMA_INVOICE_PREFIX: z.string().trim().min(2).max(20).default('CLP-PI-'),
+  RECEIPT_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-RCP-'),
+  PAYMENT_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-PAY-'),
+  JOURNAL_ENTRY_PREFIX: z.string().trim().min(2).max(20).default('CLP-JV-'),
+  RECEIPT_VOUCHER_PREFIX: z.string().trim().min(2).max(20).default('CLP-RV-'),
+  PAYMENT_VOUCHER_PREFIX: z.string().trim().min(2).max(20).default('CLP-PV-'),
+  CONTRA_VOUCHER_PREFIX: z.string().trim().min(2).max(20).default('CLP-CV-'),
+  CREDIT_NOTE_PREFIX: z.string().trim().min(2).max(20).default('CLP-CN-'),
+  DEBIT_NOTE_PREFIX: z.string().trim().min(2).max(20).default('CLP-DN-'),
+  EXPENSE_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-EXP-'),
+  INCOME_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-INC-'),
+  REFUND_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-REF-'),
+  PURCHASE_PAYMENT_PREFIX: z.string().trim().min(2).max(20).default('CLP-PPY-'),
+  OPENING_BALANCE_PREFIX: z.string().trim().min(2).max(20).default('CLP-OB-'),
+  CASH_REGISTER_PREFIX: z.string().trim().min(2).max(20).default('CLP-REG-'),
+  BANK_RECON_PREFIX: z.string().trim().min(2).max(20).default('CLP-REC-'),
+  PAYMENT_EVIDENCE_DIR: z.string().trim().optional().default('storage/private/payment-evidence'),
+  PAYMENT_EVIDENCE_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(102400)
+    .max(25 * 1024 * 1024)
+    .default(10 * 1024 * 1024),
+  FINANCIAL_DOCUMENTS_DIR: z.string().trim().optional().default('storage/private/financial-documents'),
+  PAYMENT_WEBHOOK_SSLCOMMERZ_SECRET: z.string().optional().default(''),
+  PAYMENT_WEBHOOK_BKASH_SECRET: z.string().optional().default(''),
+  PAYMENT_WEBHOOK_NAGAD_SECRET: z.string().optional().default(''),
+  SHIPMENT_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-SHP-'),
+  DISPATCH_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-DSP-'),
+  CHALLAN_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-DCH-'),
+  MANIFEST_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-MNF-'),
+  POD_NUMBER_PREFIX: z.string().trim().min(2).max(20).default('CLP-POD-'),
+  COD_COLLECTION_PREFIX: z.string().trim().min(2).max(20).default('CLP-COD-'),
+  COD_HANDOVER_PREFIX: z.string().trim().min(2).max(20).default('CLP-HND-'),
+  COD_SETTLEMENT_PREFIX: z.string().trim().min(2).max(20).default('CLP-SET-'),
+  DELIVERY_RETURN_PREFIX: z.string().trim().min(2).max(20).default('CLP-RTN-'),
+  DELIVERY_INCIDENT_PREFIX: z.string().trim().min(2).max(20).default('CLP-DIN-'),
+  DELIVERY_EVIDENCE_DIR: z.string().trim().optional().default('storage/private/delivery-evidence'),
+  DELIVERY_EVIDENCE_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(102400)
+    .max(25 * 1024 * 1024)
+    .default(10 * 1024 * 1024),
+  COURIER_WEBHOOK_SECRET_PATHAO: z.string().optional().default(''),
+  COURIER_WEBHOOK_SECRET_STEADFAST: z.string().optional().default(''),
+  COURIER_WEBHOOK_SECRET_REDX: z.string().optional().default(''),
+  SETTINGS_ENCRYPTION_KEY: z.string().optional().default(''),
+  SMS_PROVIDER: z.string().trim().optional().default(''),
+  SMS_API_URL: z.string().trim().optional().default(''),
+  SMS_API_KEY: z.string().optional().default(''),
+  SMS_SENDER_ID: z.string().trim().optional().default(''),
+  WHATSAPP_PROVIDER: z.string().trim().optional().default(''),
+  WHATSAPP_API_URL: z.string().trim().optional().default(''),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional().default(''),
+  WHATSAPP_DEFAULT_NUMBER: z.string().trim().optional().default('8801575820538'),
+  NOTIFICATION_QUEUE_BATCH_SIZE: z.coerce.number().int().min(1).max(200).default(25),
+  NOTIFICATION_QUEUE_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
+  NOTIFICATION_QUEUE_LEASE_SECONDS: z.coerce.number().int().min(15).max(600).default(120),
+  BRANDING_STORAGE_DIR: z.string().trim().optional().default('storage/media/branding'),
+  BRANDING_MAX_FILE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(5 * 1024 * 1024)
+    .default(2 * 1024 * 1024),
+  BACKUP_STORAGE_DIR: z.string().trim().optional().default('storage/private/backups'),
+  MAINTENANCE_MODE_OVERRIDE: z.enum(['auto', 'true', 'false']).default('auto'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -109,4 +203,21 @@ export function isDatabaseConfigured(): boolean {
 
 export function isSmtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD);
+}
+
+export function isSmsConfigured(): boolean {
+  return Boolean(env.SMS_PROVIDER && env.SMS_API_URL && env.SMS_API_KEY);
+}
+
+export function isWhatsAppApiConfigured(): boolean {
+  return Boolean(
+    env.WHATSAPP_PROVIDER &&
+      env.WHATSAPP_API_URL &&
+      env.WHATSAPP_ACCESS_TOKEN &&
+      env.WHATSAPP_PHONE_NUMBER_ID,
+  );
+}
+
+export function isSettingsEncryptionKeyConfigured(): boolean {
+  return Boolean(env.SETTINGS_ENCRYPTION_KEY && env.SETTINGS_ENCRYPTION_KEY.trim().length >= 32);
 }

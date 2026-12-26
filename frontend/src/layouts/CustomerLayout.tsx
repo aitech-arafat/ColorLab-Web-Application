@@ -11,6 +11,7 @@ import {
   Package,
   Printer,
   Settings,
+  Truck,
   Wallet,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { erpApi } from '../services/erpApi';
 export type CustomerSectionKey =
   | 'overview'
   | 'orders'
+  | 'deliveries'
   | 'quotations'
   | 'artwork'
   | 'payments'
@@ -64,6 +66,7 @@ export function CustomerLayout({
   const items: { key: CustomerSectionKey; en: string; bn: string; icon: typeof LayoutDashboard }[] = [
     { key: 'overview', en: 'Dashboard Overview', bn: 'ড্যাশবোর্ড', icon: LayoutDashboard },
     { key: 'orders', en: 'My Orders & Tracking', bn: 'আমার অর্ডার ও ট্র্যাকিং', icon: Package },
+    { key: 'deliveries', en: 'My Deliveries', bn: 'আমার ডেলিভারি', icon: Truck },
     { key: 'quotations', en: 'My Quotations', bn: 'আমার কোটেশন', icon: FileText },
     { key: 'artwork', en: 'Artwork & Approvals', bn: 'আর্টওয়ার্ক ও অনুমোদন', icon: FileImage },
     { key: 'payments', en: 'Payment History', bn: 'পেমেন্ট ইতিহাস', icon: Wallet },

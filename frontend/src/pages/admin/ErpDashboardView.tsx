@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  Boxes,
   Calendar,
   ClipboardList,
   Clock,
@@ -12,6 +13,7 @@ import {
   MessageSquareWarning,
   RefreshCw,
   ShoppingBag,
+  ShoppingCart,
   Users,
   Wallet,
   Wrench,
@@ -288,6 +290,42 @@ export function ErpDashboardView() {
                 onClick={() => navigate('/admin/production')}
               />
             ) : null}
+
+            {overview.inventory?.accessible ? (
+              <KpiMetricCard
+                label={isBn ? 'ইনভেন্টরি ও স্টক' : 'Inventory & Low Stock'}
+                value={overview.inventory.activeItems}
+                sublabel={
+                  isBn
+                    ? `কম স্টক: ${overview.inventory.lowStockCount} · মেয়াদোত্তীর্ণ-প্রায়: ${overview.inventory.expiringBatchesCount}${
+                        overview.inventory.costsVisible && overview.inventory.totalValuationBdt !== null
+                          ? ` · মূল্যায়ন: ${formatBdt(overview.inventory.totalValuationBdt)}`
+                          : ''
+                      }`
+                    : `Low stock: ${overview.inventory.lowStockCount} · Requests: ${overview.inventory.pendingMaterialRequests}${
+                        overview.inventory.costsVisible && overview.inventory.totalValuationBdt !== null
+                          ? ` · Value: ${formatBdt(overview.inventory.totalValuationBdt)}`
+                          : ''
+                      }`
+                }
+                icon={Boxes}
+                onClick={() => navigate('/admin/inventory')}
+              />
+            ) : null}
+
+            {overview.purchases?.accessible ? (
+              <KpiMetricCard
+                label={isBn ? 'ক্রয় আদেশ ও জিআরএন' : 'Purchases & Discrepancies'}
+                value={overview.purchases.openPos}
+                sublabel={
+                  isBn
+                    ? `অনুমোদন বাকি PO: ${overview.purchases.pendingApprovalPos} · ইনভয়েস অসঙ্গতি: ${overview.purchases.discrepancyInvoices}`
+                    : `Pending PO approval: ${overview.purchases.pendingApprovalPos} · Match issues: ${overview.purchases.discrepancyInvoices}`
+                }
+                icon={ShoppingCart}
+                onClick={() => navigate('/admin/purchases')}
+              />
+            ) : null}
           </div>
 
           {/* CRM & Financial Row */}
@@ -549,6 +587,7 @@ export function ErpDashboardView() {
                     titleBn: 'প্রোডাকশন ব্যবস্থাপনা',
                     phase: 'Phase 10',
                     active: true,
+                    route: '/admin/production',
                     item: overview.futureModules.productionManagement,
                   },
                   {
@@ -556,7 +595,8 @@ export function ErpDashboardView() {
                     titleEn: 'Inventory & Purchases',
                     titleBn: 'ইনভেন্টরি ও ক্রয়',
                     phase: 'Phase 11',
-                    active: false,
+                    active: true,
+                    route: '/admin/inventory',
                     item: overview.futureModules.inventoryManagement,
                   },
                   {
@@ -565,6 +605,7 @@ export function ErpDashboardView() {
                     titleBn: 'পেমেন্ট ও অ্যাকাউন্টিং',
                     phase: 'Phase 12',
                     active: false,
+                    route: undefined,
                     item: overview.futureModules.accountingAndPayments,
                   },
                   {
@@ -573,13 +614,14 @@ export function ErpDashboardView() {
                     titleBn: 'ডেলিভারি ব্যবস্থাপনা',
                     phase: 'Phase 13',
                     active: false,
+                    route: undefined,
                     item: overview.futureModules.deliveryManagement,
                   },
                 ] as const
               ).map((fm) => (
                 <div
                   key={fm.key}
-                  onClick={fm.active ? () => navigate('/admin/production') : undefined}
+                  onClick={fm.active && fm.route ? () => navigate(fm.route!) : undefined}
                   className={`p-3.5 rounded-lg border space-y-1 ${
                     fm.active
                       ? 'bg-emerald-50/70 border-emerald-200 cursor-pointer hover:border-emerald-400 transition-colors'
@@ -597,7 +639,11 @@ export function ErpDashboardView() {
                           : 'bg-slate-200 text-slate-700'
                       }`}
                     >
-                      {fm.active ? (isBn ? 'সক্রিয় (ফেজ ১০)' : 'Active · Ph 10') : fm.phase}
+                      {fm.active
+                        ? isBn
+                          ? `সক্রিয় (${fm.phase === 'Phase 10' ? 'ফেজ ১০' : 'ফেজ ১১'})`
+                          : `Active · ${fm.phase === 'Phase 10' ? 'Ph 10' : 'Ph 11'}`
+                        : fm.phase}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 leading-relaxed">

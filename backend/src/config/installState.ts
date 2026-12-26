@@ -4,6 +4,7 @@ import path from 'node:path';
 export interface InstallStateSnapshot {
   installed: boolean;
   lockFileExists: boolean;
+  lockFileSymlink: boolean;
   setupSecretConfigured: boolean;
   storageDirReady: boolean;
 }
@@ -20,7 +21,19 @@ export function getPrivateStorageDir(): string {
 }
 
 export function inspectInstallState(): InstallStateSnapshot {
-  const lockFileExists = fs.existsSync(INSTALL_LOCK_PATH);
+  let lockFileExists = false;
+  let lockFileSymlink = false;
+  try {
+    const stat = fs.lstatSync(INSTALL_LOCK_PATH);
+    lockFileExists = true;
+    lockFileSymlink = stat.isSymbolicLink();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    // Fail closed on unexpected filesystem errors (permission denied, EIO, etc.)
+    if (code && code !== 'ENOENT') {
+      lockFileExists = true;
+    }
+  }
   const setupSecretConfigured = Boolean(
     process.env.INSTALL_SETUP_SECRET && process.env.INSTALL_SETUP_SECRET.trim().length >= 16,
   );
@@ -29,6 +42,7 @@ export function inspectInstallState(): InstallStateSnapshot {
   return {
     installed: lockFileExists,
     lockFileExists,
+    lockFileSymlink,
     setupSecretConfigured,
     storageDirReady,
   };

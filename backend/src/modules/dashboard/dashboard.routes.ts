@@ -87,13 +87,9 @@ adminAuditRouter.get(
 );
 
 export const adminReportsRouter = Router();
-adminReportsRouter.use(
-  authenticateOptional,
-  requireAuth,
-  requireActiveAccount,
-  requireAnyPermission('reports.view_operational', 'reports.view_financial'),
-);
+adminReportsRouter.use(authenticateOptional, requireAuth, requireActiveAccount);
 adminReportsRouter.get(
   '/operational',
+  requireAnyPermission('reports.view_operational', 'reports.view_financial'),
   asyncHandler((req, res) => dashboardController.operationalReports(req, res)),
 );

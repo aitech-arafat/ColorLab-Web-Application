@@ -22,7 +22,7 @@ export function isRequestSecure(req: Request): boolean {
   if (env.COOKIE_SECURE === 'false') {
     return false;
   }
-  return Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
+  return Boolean(req.secure);
 }
 
 export function getSessionCookieOptions(req: Request, maxAgeMs?: number): CookieOptions {
@@ -88,14 +88,8 @@ export function createRateLimiter(options: {
 }
 
 export function getRequestMeta(req: Request): { ipAddress: string; userAgent: string } {
-  const forwarded = req.headers['x-forwarded-for'];
-  const firstForwarded = Array.isArray(forwarded)
-    ? forwarded[0]
-    : typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : undefined;
   return {
-    ipAddress: firstForwarded || req.ip || req.socket.remoteAddress || '0.0.0.0',
+    ipAddress: req.ip || req.socket.remoteAddress || '0.0.0.0',
     userAgent: req.get('user-agent') || 'unknown',
   };
 }

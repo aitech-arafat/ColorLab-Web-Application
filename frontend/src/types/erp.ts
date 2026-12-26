@@ -100,9 +100,31 @@ export interface DashboardOverviewData {
     completedInRange: number;
     handoverReadyCurrent: number;
   };
+  inventory?: {
+    accessible: boolean;
+    costsVisible: boolean;
+    valuationMethod: string;
+    activeItems: number;
+    lowStockCount: number;
+    expiringBatchesCount: number;
+    openQuarantines: number;
+    pendingMaterialRequests: number;
+    totalValuationBdt: number | null;
+  };
+  purchases?: {
+    accessible: boolean;
+    costsVisible: boolean;
+    suppliersCount: number;
+    openRequisitions: number;
+    pendingApprovalPos: number;
+    openPos: number;
+    pendingGrns: number;
+    discrepancyInvoices: number;
+    monthSpendBdt: number | null;
+  };
   futureModules: {
     productionManagement: { status: 'active_phase_10' | 'reserved_phase_10'; labelEn: string; labelBn: string };
-    inventoryManagement: { status: 'reserved_phase_11'; labelEn: string; labelBn: string };
+    inventoryManagement: { status: 'active_phase_11' | 'reserved_phase_11'; labelEn: string; labelBn: string };
     accountingAndPayments: { status: 'reserved_phase_12'; labelEn: string; labelBn: string };
     deliveryManagement: { status: 'reserved_phase_13'; labelEn: string; labelBn: string };
   };
@@ -110,7 +132,15 @@ export interface DashboardOverviewData {
 
 export interface DashboardActionItem {
   id: string;
-  category: 'order' | 'quotation' | 'artwork' | 'production' | 'follow_up' | 'service_issue';
+  category:
+    | 'order'
+    | 'quotation'
+    | 'artwork'
+    | 'production'
+    | 'inventory'
+    | 'purchase'
+    | 'follow_up'
+    | 'service_issue';
   severity: 'info' | 'warning' | 'urgent';
   titleEn: string;
   titleBn: string;
@@ -207,6 +237,10 @@ export interface GlobalSearchGroup {
     | 'quotation'
     | 'artwork'
     | 'production'
+    | 'inventory_item'
+    | 'supplier'
+    | 'purchase_order'
+    | 'warehouse'
     | 'product'
     | 'category'
     | 'staff';
@@ -1061,3 +1095,350 @@ export interface CustomerOrderProductionTracking {
     changedAt: string;
   }>;
 }
+
+// --- Phase 11: Inventory, Warehouses, Suppliers & Purchases ---
+
+export type ValuationPolicyMethod = 'unconfigured' | 'weighted_average' | 'fifo';
+
+export interface InventoryOverviewPayload {
+  policy: {
+    valuationMethod: ValuationPolicyMethod;
+    allowNegativeStock: boolean;
+    grnOverReceiptTolerancePercent: number;
+  };
+  canViewCosts: boolean;
+  kpis: {
+    totalItems: number;
+    activeItems: number;
+    rawMaterialsCount: number;
+    totalOnHandQty: number;
+    totalReservedQty: number;
+    totalQuarantinedQty: number;
+    totalInTransitQty: number;
+    totalStockValuationBdt: number | null;
+    lowStockCount: number;
+    openQuarantines: number;
+    expiringBatchesCount: number;
+    pendingProductionMaterialRequests: number;
+    pendingOpeningStocks: number;
+    pendingAdjustments: number;
+    activeTransfers: number;
+    openStockCounts: number;
+  };
+  lowStockItems: Array<{
+    id: number;
+    itemCode: string | null;
+    sku: string;
+    nameEn: string;
+    nameBn: string;
+    unitCode: string;
+    usableAvailable: number;
+    reorderLevel: number;
+    status: string;
+    shortageToReorder: number;
+  }>;
+  recentMovements: Array<{
+    id: number;
+    movementNumber: string;
+    movementTypeKey: string;
+    transactionReason: string;
+    direction: string;
+    quantityDelta: number;
+    balanceAfter: number;
+    unitCost: number | null;
+    totalCost: number | null;
+    sku: string;
+    itemNameEn: string;
+    itemNameBn: string;
+    unitCode: string;
+    warehouseCode: string;
+    warehouseName: string;
+    createdAt: string;
+  }>;
+}
+
+export interface InventoryCategoryItem {
+  id: number;
+  parentId: number | null;
+  code: string;
+  nameEn: string;
+  nameBn: string;
+  descriptionEn: string | null;
+  descriptionBn: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface MeasurementUnitItem {
+  id: number;
+  unitCode: string;
+  nameEn: string;
+  nameBn: string;
+  symbol: string;
+  dimensionCategory: string;
+  baseReferenceUnitCode: string | null;
+  baseMultiplier: number;
+  isSystem: boolean;
+}
+
+export interface UnitConversionItem {
+  id: number;
+  inventoryItemId: number | null;
+  itemSku: string | null;
+  fromUnitId: number;
+  fromUnitCode: string;
+  toUnitId: number;
+  toUnitCode: string;
+  conversionFactor: number;
+  isBidirectional: boolean;
+  notes: string | null;
+}
+
+export interface InventoryCategoriesUnitsPayload {
+  categories: InventoryCategoryItem[];
+  units: MeasurementUnitItem[];
+  conversions: UnitConversionItem[];
+  paperTypes: Array<{ id: number; code: string; nameEn: string; nameBn: string }>;
+  machines: Array<{ id: number; machineCode: string; name: string }>;
+}
+
+export interface InventoryItemSummary {
+  id: number;
+  itemCode: string | null;
+  sku: string;
+  barcode: string | null;
+  itemClassification: string;
+  materialSubtype: string | null;
+  categoryId: number;
+  categoryNameEn: string;
+  categoryNameBn: string;
+  unitId: number;
+  unitCode: string;
+  unitSymbol: string;
+  nameEn: string;
+  nameBn: string;
+  brand: string | null;
+  gsm: number | null;
+  dimensionsText: string | null;
+  sheetSizeLabel: string | null;
+  trackBatches: boolean;
+  trackExpiry: boolean;
+  requiresQc: boolean;
+  reorderLevel: number;
+  minStockLevel: number;
+  safetyStock: number;
+  averageUnitCost: number | null;
+  lastPurchaseCost: number | null;
+  totalValuation: number | null;
+  stock: {
+    onHand: number;
+    reserved: number;
+    available: number;
+    quarantined: number;
+    damaged: number;
+    inTransit: number;
+  };
+  reorderStatus: string;
+  isActive: boolean;
+  archivedAt: string | null;
+}
+
+export interface InventoryItemDetailPayload {
+  canViewCosts: boolean;
+  item: Record<string, any>;
+  warehouseBalances: Array<Record<string, any>>;
+  locationBalances: Array<Record<string, any>>;
+  batches: Array<Record<string, any>>;
+  reservations: Array<Record<string, any>>;
+  movements: Array<Record<string, any>>;
+  suppliers: Array<Record<string, any>>;
+  documents: Array<{
+    id: number;
+    documentUuid: string;
+    documentType: string;
+    originalFilename: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    createdAt: string;
+  }>;
+  conversions: Array<Record<string, any>>;
+  barcodes: Array<Record<string, any>>;
+  productionUsage: Array<Record<string, any>>;
+  auditLogs: Array<Record<string, any>>;
+}
+
+export interface WarehouseSummary {
+  id: number;
+  code: string;
+  name: string;
+  warehouseType: string;
+  responsibleUserId: number | null;
+  responsibleName: string | null;
+  location: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  storageInstructions: string | null;
+  notes: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  isArchived: boolean;
+  locationCount: number;
+  stockedSkus: number;
+  totalOnHand: number;
+  totalReserved: number;
+  totalValuation: number | null;
+}
+
+export interface WarehouseDetailPayload {
+  canViewCosts: boolean;
+  warehouse: WarehouseSummary;
+  locations: Array<{
+    id: number;
+    locationCode: string;
+    zoneName: string | null;
+    rackCode: string | null;
+    shelfCode: string | null;
+    binCode: string | null;
+    storageRestriction: string | null;
+    notes: string | null;
+    isActive: boolean;
+  }>;
+  stockItems: Array<{
+    inventoryItemId: number;
+    itemCode: string | null;
+    sku: string;
+    nameEn: string;
+    nameBn: string;
+    unitCode: string;
+    onHand: number;
+    reserved: number;
+    quarantined: number;
+    damaged: number;
+    inTransit: number;
+    valuationAmount: number | null;
+  }>;
+  staffAssignments: Array<{
+    id: number;
+    userId: number;
+    fullName: string;
+    email: string;
+    canView: boolean;
+    canTransact: boolean;
+    canApprove: boolean;
+  }>;
+}
+
+export interface SupplierClassificationItem {
+  id: number;
+  code: string;
+  nameEn: string;
+  nameBn: string;
+  description: string | null;
+}
+
+export interface SupplierSummary {
+  id: number;
+  supplierCode: string;
+  name: string;
+  companyName: string | null;
+  classificationId: number | null;
+  classificationNameEn: string | null;
+  classificationNameBn: string | null;
+  contactPerson: string | null;
+  phone: string;
+  email: string | null;
+  paymentTerms: string | null;
+  leadTimeDays: number | null;
+  creditLimit: number | null;
+  currentBalance: number | null;
+  totalSpend: number | null;
+  catalogCount: number;
+  poCount: number;
+  status: string;
+  archivedAt: string | null;
+}
+
+export interface SupplierDetailPayload {
+  canViewFinancials: boolean;
+  supplier: Record<string, any>;
+  performance: {
+    totalPurchaseOrders: number;
+    totalGoodsReceipts: number;
+    onTimeDeliveryPercent: number | null;
+    qcAcceptancePercent: number | null;
+  };
+  contacts: Array<Record<string, any>>;
+  addresses: Array<Record<string, any>>;
+  notes: Array<Record<string, any>>;
+  suppliedItems: Array<Record<string, any>>;
+  priceHistory: Array<Record<string, any>>;
+  purchaseOrders: Array<Record<string, any>>;
+  goodsReceipts: Array<Record<string, any>>;
+  invoices: Array<Record<string, any>>;
+  returns: Array<Record<string, any>>;
+  documents: Array<Record<string, any>>;
+}
+
+export interface PurchaseOverviewPayload {
+  canViewCosts: boolean;
+  kpis: {
+    openRequisitions: number;
+    pendingApprovalPos: number;
+    openPos: number;
+    outsourcedOpenPos: number;
+    pendingGrns: number;
+    discrepancyInvoices: number;
+    monthSpendBdt: number | null;
+  };
+  recentPos: Array<{
+    id: number;
+    poNumber: string;
+    supplierId: number;
+    supplierName: string;
+    warehouseCode: string;
+    orderDate: string;
+    expectedDate: string | null;
+    status: string;
+    approvalStatus: string;
+    receivingStatus: string;
+    isOutsourcedService: boolean;
+    totalAmount: number | null;
+  }>;
+  attentionInvoices: Array<{
+    id: number;
+    invoiceNumber: string;
+    poNumber: string;
+    supplierName: string;
+    matchingStatus: string;
+    approvalStatus: string;
+    totalAmount: number | null;
+  }>;
+}
+
+export interface InventoryCostComparisonPayload {
+  readOnly: boolean;
+  valuationMethod: string;
+  noteEn: string;
+  noteBn: string;
+  items: Array<{
+    paperRateId: number;
+    paperTypeNameEn: string;
+    paperTypeNameBn: string;
+    gsm: number;
+    sheetSizeLabel: string | null;
+    pricingCostPerSheet: number;
+    pricingPurchaseRate: number | null;
+    inventoryItemId: number | null;
+    inventorySku: string | null;
+    inventoryItemNameEn: string | null;
+    inventoryUnitCode: string | null;
+    inventoryAverageCost: number | null;
+    inventoryLastPurchaseCost: number | null;
+    preferredSupplierName: string | null;
+    supplierLastPrice: number | null;
+    onHandQty: number;
+    variancePercent: number | null;
+  }>;
+}
+

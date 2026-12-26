@@ -9,6 +9,7 @@ import {
 import { allocateNextDocumentNumber } from '../../utils/documentNumbering.js';
 import { redactSensitiveData } from '../../utils/password.js';
 import { canActorViewAllCustomers, evaluateCreditControlReadiness } from './customers.pure.js';
+import { evaluateAuthoritativeCustomerCredit } from '../accounting/accounting.pure.js';
 import type { AuthContextData } from '../auth/auth.types.js';
 import type {
   CreditStatus,
@@ -600,6 +601,39 @@ export class CustomersRepository {
     const creditStatus = (row.credit_status || 'not_applicable') as CreditStatus;
     const creditLimit = Number(row.credit_limit ?? 0);
 
+    let ledgerCreditEvaluation: CustomerDetailRecord['ledgerCreditEvaluation'] = null;
+    if (canViewFinancial) {
+      const [[ledgerBalRow], [advRow], [unbilledRow]] = await Promise.all([
+        queryRows<RowDataPacket[]>(
+          `SELECT COALESCE(SUM(debit_amount - credit_amount), 0) AS bal
+           FROM customer_ledgers WHERE customer_id = ?`,
+          [customerId],
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT COALESCE(SUM(unallocated_amount), 0) AS unalloc
+           FROM payments WHERE customer_id = ? AND status IN ('verified', 'completed')`,
+          [customerId],
+        ),
+        queryRows<RowDataPacket[]>(
+          `SELECT COALESCE(SUM(o.total_amount), 0) AS unbilled
+           FROM orders o
+           LEFT JOIN sales_invoices si ON si.order_id = o.id AND si.invoice_type = 'sales' AND si.status NOT IN ('cancelled','void')
+           WHERE o.customer_id = ?
+             AND o.order_status NOT IN ('cancelled','refunded','draft','pending_review')
+             AND si.id IS NULL`,
+          [customerId],
+        ),
+      ]);
+      ledgerCreditEvaluation = evaluateAuthoritativeCustomerCredit({
+        creditEligible,
+        creditStatus,
+        creditLimit,
+        ledgerReceivableBalance: Number(ledgerBalRow?.bal ?? 0),
+        customerAdvanceCredit: Number(advRow?.unalloc ?? 0),
+        unbilledConfirmedOrders: Number(unbilledRow?.unbilled ?? 0),
+      });
+    }
+
     return {
       id: Number(row.id),
       customerCode: String(row.customer_code),
@@ -670,6 +704,7 @@ export class CustomersRepository {
             operationalUnpaidOrdersTotal: unpaidTotal,
           })
         : null,
+      ledgerCreditEvaluation,
       summary: {
         ordersCount: Number(ord.orders_count ?? 0),
         activeOrdersCount: Number(ord.active_orders_count ?? 0),

@@ -11,7 +11,7 @@ healthRouter.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({
     ok: true,
     service: 'ColorLab Printers API',
-    version: '0.4.0',
+    version: '1.0.0-rc.1',
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
   });
@@ -58,7 +58,7 @@ healthRouter.get('/system/overview', async (_req: Request, res: Response) => {
         supportedLanguages: ['en', 'bn'],
       },
       platform: {
-        phase: 'Phase 04 — Public Storefront & Commercial UI/UX',
+        phase: 'Release Candidate 1.0.0-rc.1',
         apiPrefix: '/api/v1',
         databaseStatus: readiness.status,
         installed: installState.installed,

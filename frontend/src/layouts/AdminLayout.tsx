@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  Building2,
   Calculator,
   ChevronDown,
   ChevronRight,
@@ -24,11 +25,13 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Tag,
   Truck,
   UserCog,
   Users,
   UsersRound,
+  Warehouse,
   Wrench,
   X,
 } from 'lucide-react';
@@ -52,12 +55,17 @@ export type AdminSectionKey =
   | 'artwork'
   | 'production'
   | 'inventory'
+  | 'warehouses'
+  | 'suppliers'
+  | 'purchases'
   | 'accounting'
   | 'delivery'
+  | 'delivery_my_work'
   | 'staff'
   | 'roles'
   | 'reports'
   | 'audit_logs'
+  | 'seo'
   | 'settings'
   | 'profile';
 
@@ -98,10 +106,19 @@ const NAV_GROUPS: NavGroupConfig[] = [
       {
         key: 'reports',
         routePath: '/admin/reports',
-        en: 'Operational Reports',
+        en: 'Reports & Analytics',
         bn: 'রিপোর্ট ও অ্যানালিটিক্স',
         icon: BarChart3,
-        requiredAnyPermissions: ['reports.view_operational', 'reports.view_financial'],
+        requiredAnyPermissions: [
+          'reports.view_operational',
+          'reports.view_financial',
+          'reports.view_executive',
+          'reports.view_sales',
+          'reports.view_customers',
+          'reports.view_production',
+          'reports.view_inventory',
+          'reports.view_delivery',
+        ],
       },
     ],
   },
@@ -249,33 +266,129 @@ const NAV_GROUPS: NavGroupConfig[] = [
     ],
   },
   {
-    groupKey: 'operations',
-    labelEn: 'Future Operations (Ph 11–13)',
-    labelBn: 'অপারেশনস (পরবর্তী ধাপ)',
+    groupKey: 'supply_chain',
+    labelEn: 'Inventory, Suppliers & Purchases',
+    labelBn: 'ইনভেন্টরি, সাপ্লায়ার ও ক্রয়',
     items: [
       {
         key: 'inventory',
         routePath: '/admin/inventory',
-        en: 'Inventory & Purchases',
-        bn: 'ইনভেন্টরি ও ক্রয়',
+        en: 'Inventory & Stock',
+        bn: 'ইনভেন্টরি ও স্টক',
         icon: Boxes,
-        requiredAnyPermissions: ['inventory.view', 'inventory.manage', 'purchases.view'],
+        requiredAnyPermissions: [
+          'inventory.view',
+          'inventory.create',
+          'inventory.update',
+          'inventory.adjust',
+          'inventory.transfer',
+          'inventory.issue_material',
+          'inventory.manage',
+        ],
       },
+      {
+        key: 'warehouses',
+        routePath: '/admin/warehouses',
+        en: 'Warehouses & Bins',
+        bn: 'ওয়্যারহাউস ও বিন',
+        icon: Warehouse,
+        requiredAnyPermissions: [
+          'inventory.manage_warehouses',
+          'inventory.view',
+          'inventory.transfer',
+          'inventory.manage',
+          'purchases.receive_grn',
+        ],
+      },
+      {
+        key: 'suppliers',
+        routePath: '/admin/suppliers',
+        en: 'Suppliers',
+        bn: 'সাপ্লায়ার তালিকা',
+        icon: Building2,
+        requiredAnyPermissions: [
+          'suppliers.view',
+          'suppliers.create',
+          'suppliers.update',
+          'suppliers.manage',
+          'purchases.view',
+        ],
+      },
+      {
+        key: 'purchases',
+        routePath: '/admin/purchases',
+        en: 'Purchase & GRN',
+        bn: 'ক্রয় ও জিআরএন',
+        icon: ShoppingCart,
+        requiredAnyPermissions: [
+          'purchases.view',
+          'purchases.create',
+          'purchases.update',
+          'purchases.approve',
+          'purchases.receive_grn',
+          'purchases.inspect_grn',
+          'purchases.manage_requisitions',
+          'purchases.manage',
+        ],
+      },
+    ],
+  },
+  {
+    groupKey: 'finance_accounting',
+    labelEn: 'Payments & Accounting',
+    labelBn: 'পেমেন্ট ও অ্যাকাউন্টিং',
+    items: [
       {
         key: 'accounting',
         routePath: '/admin/accounting',
         en: 'Payments & Accounting',
         bn: 'পেমেন্ট ও অ্যাকাউন্টিং',
         icon: CreditCard,
-        requiredAnyPermissions: ['accounting.view', 'payments.view_all', 'payments.manage'],
+        requiredAnyPermissions: [
+          'accounting.view',
+          'accounting.post',
+          'accounting.manage_invoices',
+          'accounting.view_ledgers',
+          'payments.view_all',
+          'payments.create',
+          'payments.verify',
+          'payments.manage',
+          'reports.view_financial',
+        ],
       },
+    ],
+  },
+  {
+    groupKey: 'operations',
+    labelEn: 'Delivery & Logistics',
+    labelBn: 'ডেলিভারি ও লজিস্টিকস',
+    items: [
       {
         key: 'delivery',
         routePath: '/admin/delivery',
-        en: 'Delivery Management',
-        bn: 'ডেলিভারি ব্যবস্থাপনা',
+        en: 'Delivery & COD Hub',
+        bn: 'ডেলিভারি ও COD ব্যবস্থাপনা',
         icon: Truck,
-        requiredAnyPermissions: ['delivery.view_all', 'delivery.view_assigned', 'delivery.manage'],
+        requiredAnyPermissions: [
+          'delivery.view_all',
+          'delivery.create_shipment',
+          'delivery.manage_couriers',
+          'delivery.verify_cod',
+          'delivery.manage',
+        ],
+      },
+      {
+        key: 'delivery_my_work',
+        routePath: '/admin/delivery/my-work',
+        en: 'My Assigned Deliveries',
+        bn: 'আমার ডেলিভারি কাজ',
+        icon: ClipboardList,
+        requiredAnyPermissions: [
+          'delivery.view_assigned',
+          'delivery.update_status',
+          'delivery.confirm_delivery',
+          'delivery.manage',
+        ],
       },
     ],
   },
@@ -309,6 +422,14 @@ const NAV_GROUPS: NavGroupConfig[] = [
         requiredAnyPermissions: ['audit.view'],
       },
       {
+        key: 'seo',
+        routePath: '/admin/seo',
+        en: 'SEO Manager',
+        bn: 'এসইও ম্যানেজার',
+        icon: Globe,
+        requiredAnyPermissions: ['seo.view', 'seo.manage_settings', 'seo.manage_metadata'],
+      },
+      {
         key: 'settings',
         routePath: '/admin/settings',
         en: 'System Settings',
@@ -335,7 +456,9 @@ function loadInitialExpandedGroups(): Record<string, boolean> {
     sales_crm: true,
     catalog_pricing: true,
     production_ops: true,
-    operations: false,
+    supply_chain: true,
+    finance_accounting: true,
+    operations: true,
     administration: true,
   };
   try {

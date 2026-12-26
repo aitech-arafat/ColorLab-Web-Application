@@ -20,11 +20,17 @@ export interface PasswordValidationResult {
   errors: string[];
 }
 
+const MAX_BCRYPT_BYTES = 72;
+
 /**
  * Hashes a user password using bcryptjs (pure JS, configurable cost factor).
  * Chosen for guaranteed cPanel Node.js shared-hosting compatibility without native C++ build tools.
+ * Rejects passwords exceeding bcrypt's 72-byte UTF-8 input ceiling to prevent silent truncation.
  */
 export async function hashPassword(plainPassword: string): Promise<string> {
+  if (typeof plainPassword !== 'string' || Buffer.byteLength(plainPassword, 'utf8') > MAX_BCRYPT_BYTES) {
+    throw new Error(`Password must not exceed ${MAX_BCRYPT_BYTES} UTF-8 bytes.`);
+  }
   return bcrypt.hash(plainPassword, env.BCRYPT_ROUNDS);
 }
 
@@ -41,12 +47,11 @@ export function validatePasswordStrength(
 ): PasswordValidationResult {
   const errors: string[] = [];
   const minLength = env.PASSWORD_MIN_LENGTH;
-
   if (typeof password !== 'string' || password.length < minLength) {
     errors.push(`Password must be at least ${minLength} characters long.`);
   }
-  if (password.length > 128) {
-    errors.push('Password must not exceed 128 characters.');
+  if (typeof password === 'string' && Buffer.byteLength(password, 'utf8') > MAX_BCRYPT_BYTES) {
+    errors.push(`Password must not exceed ${MAX_BCRYPT_BYTES} bytes to avoid silent truncation.`);
   }
   if (!/[a-z]/.test(password)) {
     errors.push('Password must include at least one lowercase letter.');

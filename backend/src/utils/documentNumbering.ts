@@ -52,7 +52,50 @@ export type DocumentSequenceKey =
   | 'qc_inspection'
   | 'rework'
   | 'reprint'
-  | 'production_package';
+  | 'production_package'
+  | 'inventory_item'
+  | 'supplier'
+  | 'purchase_requisition'
+  | 'supplier_quotation'
+  | 'purchase_order'
+  | 'goods_receipt'
+  | 'stock_movement'
+  | 'stock_count'
+  | 'stock_transfer'
+  | 'stock_adjustment'
+  | 'material_issue'
+  | 'material_return'
+  | 'purchase_return'
+  | 'opening_stock'
+  | 'finished_goods_receipt'
+  | 'quarantine'
+  | 'invoice'
+  | 'proforma_invoice'
+  | 'payment_receipt'
+  | 'payment'
+  | 'journal_entry'
+  | 'receipt_voucher'
+  | 'payment_voucher'
+  | 'contra_voucher'
+  | 'credit_note'
+  | 'debit_note'
+  | 'expense'
+  | 'income'
+  | 'payment_refund'
+  | 'purchase_payment'
+  | 'opening_balance'
+  | 'cash_register'
+  | 'bank_reconciliation'
+  | 'shipment'
+  | 'dispatch'
+  | 'delivery_challan'
+  | 'delivery_manifest'
+  | 'proof_of_delivery'
+  | 'cod_collection'
+  | 'cod_handover'
+  | 'cod_settlement'
+  | 'delivery_return'
+  | 'delivery_incident';
 
 export async function allocateNextDocumentNumber(
   conn: PoolConnection,
@@ -73,6 +116,49 @@ export async function allocateNextDocumentNumber(
     rework: env.REWORK_NUMBER_PREFIX,
     reprint: env.REPRINT_NUMBER_PREFIX,
     production_package: env.PRODUCTION_PACKAGE_PREFIX,
+    inventory_item: env.INVENTORY_ITEM_CODE_PREFIX,
+    supplier: env.SUPPLIER_CODE_PREFIX,
+    purchase_requisition: env.PURCHASE_REQ_PREFIX,
+    supplier_quotation: env.SUPPLIER_QUOTATION_PREFIX,
+    purchase_order: env.PO_NUMBER_PREFIX,
+    goods_receipt: env.GRN_NUMBER_PREFIX,
+    stock_movement: env.INV_MOVEMENT_PREFIX,
+    stock_count: env.STOCK_COUNT_PREFIX,
+    stock_transfer: env.TRANSFER_NUMBER_PREFIX,
+    stock_adjustment: env.STOCK_ADJUSTMENT_PREFIX,
+    material_issue: env.MATERIAL_ISSUE_PREFIX,
+    material_return: env.MATERIAL_RETURN_PREFIX,
+    purchase_return: env.SUPPLIER_RETURN_PREFIX,
+    opening_stock: env.OPENING_STOCK_PREFIX,
+    finished_goods_receipt: env.FINISHED_GOODS_RECEIPT_PREFIX,
+    quarantine: env.QUARANTINE_NUMBER_PREFIX,
+    invoice: env.INVOICE_NUMBER_PREFIX,
+    proforma_invoice: env.PROFORMA_INVOICE_PREFIX,
+    payment_receipt: env.RECEIPT_NUMBER_PREFIX,
+    payment: env.PAYMENT_NUMBER_PREFIX,
+    journal_entry: env.JOURNAL_ENTRY_PREFIX,
+    receipt_voucher: env.RECEIPT_VOUCHER_PREFIX,
+    payment_voucher: env.PAYMENT_VOUCHER_PREFIX,
+    contra_voucher: env.CONTRA_VOUCHER_PREFIX,
+    credit_note: env.CREDIT_NOTE_PREFIX,
+    debit_note: env.DEBIT_NOTE_PREFIX,
+    expense: env.EXPENSE_NUMBER_PREFIX,
+    income: env.INCOME_NUMBER_PREFIX,
+    payment_refund: env.REFUND_NUMBER_PREFIX,
+    purchase_payment: env.PURCHASE_PAYMENT_PREFIX,
+    opening_balance: env.OPENING_BALANCE_PREFIX,
+    cash_register: env.CASH_REGISTER_PREFIX,
+    bank_reconciliation: env.BANK_RECON_PREFIX,
+    shipment: env.SHIPMENT_NUMBER_PREFIX,
+    dispatch: env.DISPATCH_NUMBER_PREFIX,
+    delivery_challan: env.CHALLAN_NUMBER_PREFIX,
+    delivery_manifest: env.MANIFEST_NUMBER_PREFIX,
+    proof_of_delivery: env.POD_NUMBER_PREFIX,
+    cod_collection: env.COD_COLLECTION_PREFIX,
+    cod_handover: env.COD_HANDOVER_PREFIX,
+    cod_settlement: env.COD_SETTLEMENT_PREFIX,
+    delivery_return: env.DELIVERY_RETURN_PREFIX,
+    delivery_incident: env.DELIVERY_INCIDENT_PREFIX,
   };
   const settingMap: Record<DocumentSequenceKey, string> = {
     order: 'order_number_prefix',
@@ -87,6 +173,49 @@ export async function allocateNextDocumentNumber(
     rework: 'rework_number_prefix',
     reprint: 'reprint_number_prefix',
     production_package: 'production_package_prefix',
+    inventory_item: 'inventory_item_code_prefix',
+    supplier: 'supplier_code_prefix',
+    purchase_requisition: 'purchase_req_prefix',
+    supplier_quotation: 'supplier_quotation_prefix',
+    purchase_order: 'po_number_prefix',
+    goods_receipt: 'grn_number_prefix',
+    stock_movement: 'inv_movement_prefix',
+    stock_count: 'stock_count_prefix',
+    stock_transfer: 'transfer_number_prefix',
+    stock_adjustment: 'stock_adjustment_prefix',
+    material_issue: 'material_issue_prefix',
+    material_return: 'material_return_prefix',
+    purchase_return: 'supplier_return_prefix',
+    opening_stock: 'opening_stock_prefix',
+    finished_goods_receipt: 'finished_goods_receipt_prefix',
+    quarantine: 'quarantine_number_prefix',
+    invoice: 'invoice_number_prefix',
+    proforma_invoice: 'proforma_invoice_prefix',
+    payment_receipt: 'receipt_number_prefix',
+    payment: 'payment_number_prefix',
+    journal_entry: 'journal_entry_prefix',
+    receipt_voucher: 'receipt_voucher_prefix',
+    payment_voucher: 'payment_voucher_prefix',
+    contra_voucher: 'contra_voucher_prefix',
+    credit_note: 'credit_note_prefix',
+    debit_note: 'debit_note_prefix',
+    expense: 'expense_number_prefix',
+    income: 'income_number_prefix',
+    payment_refund: 'refund_number_prefix',
+    purchase_payment: 'purchase_payment_prefix',
+    opening_balance: 'opening_balance_prefix',
+    cash_register: 'cash_register_prefix',
+    bank_reconciliation: 'bank_reconciliation_prefix',
+    shipment: 'shipment_number_prefix',
+    dispatch: 'dispatch_number_prefix',
+    delivery_challan: 'challan_number_prefix',
+    delivery_manifest: 'manifest_number_prefix',
+    proof_of_delivery: 'pod_number_prefix',
+    cod_collection: 'cod_collection_prefix',
+    cod_handover: 'cod_handover_prefix',
+    cod_settlement: 'cod_settlement_prefix',
+    delivery_return: 'delivery_return_prefix',
+    delivery_incident: 'delivery_incident_prefix',
   };
   const defaultPrefix = prefixMap[sequenceKey];
   const settingKey = settingMap[sequenceKey];

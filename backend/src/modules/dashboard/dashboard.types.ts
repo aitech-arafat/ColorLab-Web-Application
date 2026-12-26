@@ -100,9 +100,31 @@ export interface DashboardOverviewResponse {
     completedInRange: number;
     handoverReadyCurrent: number;
   };
+  inventory?: {
+    accessible: boolean;
+    costsVisible: boolean;
+    valuationMethod: string;
+    activeItems: number;
+    lowStockCount: number;
+    expiringBatchesCount: number;
+    openQuarantines: number;
+    pendingMaterialRequests: number;
+    totalValuationBdt: number | null;
+  };
+  purchases?: {
+    accessible: boolean;
+    costsVisible: boolean;
+    suppliersCount: number;
+    openRequisitions: number;
+    pendingApprovalPos: number;
+    openPos: number;
+    pendingGrns: number;
+    discrepancyInvoices: number;
+    monthSpendBdt: number | null;
+  };
   futureModules: {
     productionManagement: { status: 'active_phase_10' | 'reserved_phase_10'; labelEn: string; labelBn: string };
-    inventoryManagement: { status: 'reserved_phase_11'; labelEn: string; labelBn: string };
+    inventoryManagement: { status: 'active_phase_11' | 'reserved_phase_11'; labelEn: string; labelBn: string };
     accountingAndPayments: { status: 'reserved_phase_12'; labelEn: string; labelBn: string };
     deliveryManagement: { status: 'reserved_phase_13'; labelEn: string; labelBn: string };
   };
@@ -110,7 +132,15 @@ export interface DashboardOverviewResponse {
 
 export interface ActionCenterItem {
   id: string;
-  category: 'order' | 'quotation' | 'artwork' | 'production' | 'follow_up' | 'service_issue';
+  category:
+    | 'order'
+    | 'quotation'
+    | 'artwork'
+    | 'production'
+    | 'inventory'
+    | 'purchase'
+    | 'follow_up'
+    | 'service_issue';
   severity: 'info' | 'warning' | 'urgent';
   titleEn: string;
   titleBn: string;
@@ -128,6 +158,10 @@ export interface GlobalSearchGroup {
     | 'quotation'
     | 'artwork'
     | 'production'
+    | 'inventory_item'
+    | 'supplier'
+    | 'purchase_order'
+    | 'warehouse'
     | 'product'
     | 'category'
     | 'staff';

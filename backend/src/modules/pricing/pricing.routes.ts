@@ -229,3 +229,9 @@ adminPricingRouter.get(
   requireAnyPermission('pricing.view_audit', 'audit.view', 'pricing.manage'),
   (req, res, next) => pricingController.auditLogs(req, res, next),
 );
+
+adminPricingRouter.get(
+  '/inventory-cost-comparison',
+  requireAnyPermission('pricing.view_costs', 'pricing.manage'),
+  (req, res, next) => pricingController.inventoryCostComparison(req, res, next),
+);

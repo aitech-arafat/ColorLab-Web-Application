@@ -1,6 +1,7 @@
 import { AppError } from '../../errors/AppError.js';
 import type { AuthContextData } from '../auth/auth.types.js';
 import { mediaService } from '../media/media.service.js';
+import { seoService } from '../seo/seo.service.js';
 import { categoriesRepository } from './categories.repository.js';
 import type {
   AdminCategoryRecord,
@@ -59,7 +60,19 @@ export class CategoriesService {
         throw new AppError('Please provide a valid URL-friendly category slug.', 400, 'INVALID_CATEGORY_SLUG');
       }
     }
-    return categoriesRepository.updateCategory(actor, id, payload, meta);
+    const previous = payload.slug !== undefined ? await categoriesRepository.getCategoryById(id) : null;
+    const updated = await categoriesRepository.updateCategory(actor, id, payload, meta);
+    if (previous && previous.slug && updated.slug && previous.slug !== updated.slug) {
+      seoService
+        .createAutoSlugRedirect({
+          entityType: 'category',
+          oldSlug: previous.slug,
+          newSlug: updated.slug,
+          actorUserId: actor.user.id,
+        })
+        .catch(() => undefined);
+    }
+    return updated;
   }
 
   async reorderCategories(

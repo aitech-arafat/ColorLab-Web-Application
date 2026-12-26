@@ -83,10 +83,12 @@ export function buildProductionCostSummary(params: {
     costCompletenessStatus: hasUnverifiedPhase11
       ? 'incomplete_pending_phase11_12'
       : 'complete',
-    limitationNoteEn:
-      'Operational production costs reflect planned pricing inputs and manual/recorded entries. Live warehouse batch FIFO/weighted costing activates in Phase 11 Inventory & Phase 12 Accounting.',
-    limitationNoteBn:
-      'অপারেশনাল উৎপাদন খরচ পরিকল্পিত প্রাইসিং ও রেকর্ডকৃত এন্ট্রির ওপর ভিত্তি করে প্রদর্শিত; পূর্ণ ইনভেন্টরি ও অ্যাকাউন্টিং ভ্যালুয়েশন Phase 11 ও Phase 12-এ সক্রিয় হবে।',
+    limitationNoteEn: hasUnverifiedPhase11
+      ? 'Operational production costs reflect planned pricing inputs and manual/recorded entries. Configure an inventory valuation method and issue materials via Inventory to verify operational material costs and post WIP double-entry journals in Accounting.'
+      : 'Operational material costs include verified Inventory batch/weighted-average issues linked to Phase 12 double-entry WIP and Finished Goods journals.',
+    limitationNoteBn: hasUnverifiedPhase11
+      ? 'অপারেশনাল উৎপাদন খরচ পরিকল্পিত প্রাইসিং ও রেকর্ডকৃত এন্ট্রির ওপর ভিত্তি করে প্রদর্শিত; যাচাইকৃত ম্যাটেরিয়াল খরচ ও ডাবল-এন্ট্রি ডব্লিউআইপি জিএল পোস্টিংয়ের জন্য ইনভেন্টরি ভ্যালুয়েশন মেথড কনফিগার করে স্টক ইস্যু করুন।'
+      : 'অপারেশনাল ম্যাটেরিয়াল খরচে যাচাইকৃত ইনভেন্টরি ইস্যু মূল্য এবং Phase 12 ডাবল-এন্ট্রি ডব্লিউআইপি ও ফিনিশড গুডস জিএল পোস্টিং অন্তর্ভুক্ত রয়েছে।',
     records: params.records,
   };
 }

@@ -202,3 +202,10 @@ export async function fetchPricingAuditLogs() {
     }[];
   }>('/admin/pricing/audit-logs');
 }
+
+export async function fetchInventoryCostComparison() {
+  return apiRequest<import('../types/erp').InventoryCostComparisonPayload>(
+    '/admin/pricing/inventory-cost-comparison',
+  );
+}
+

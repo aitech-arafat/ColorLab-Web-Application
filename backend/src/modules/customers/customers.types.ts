@@ -219,6 +219,19 @@ export interface CustomerDetailRecord {
   createdAt: string;
   updatedAt: string;
   creditAssessment: CreditControlAssessment | null;
+  ledgerCreditEvaluation?: {
+    creditEligible: boolean;
+    creditStatus: string;
+    creditLimit: number;
+    ledgerReceivableBalance: number;
+    customerAdvanceCredit: number;
+    unbilledConfirmedOrders: number;
+    totalExposure: number;
+    availableCredit: number;
+    wouldExceedLimit: boolean;
+    excessAmount: number;
+    authoritativeCreditAvailable: boolean;
+  } | null;
   summary: {
     ordersCount: number;
     activeOrdersCount: number;

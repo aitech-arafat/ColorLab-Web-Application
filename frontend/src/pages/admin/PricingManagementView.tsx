@@ -29,6 +29,7 @@ import {
   createPrintingMachine,
   createPrintingRate,
   createTaxRateRule,
+  fetchInventoryCostComparison,
   fetchPricingAuditLogs,
   fetchPricingOverview,
   fetchRuleVersions,
@@ -44,6 +45,7 @@ import {
   updatePrintingRate,
   updateTaxRateRule,
 } from '../../services/pricingApi';
+import type { InventoryCostComparisonPayload } from '../../types/erp';
 import type {
   AdditionalCostItem,
   DiscountItem,
@@ -294,6 +296,7 @@ export function PricingManagementView() {
   } | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [costComparison, setCostComparison] = useState<InventoryCostComparisonPayload | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -321,12 +324,14 @@ export function PricingManagementView() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [ov, prodRes, catRes] = await Promise.all([
+      const [ov, prodRes, catRes, compRes] = await Promise.all([
         fetchPricingOverview(),
         adminCatalogApi.listProducts({ limit: 100 }).catch(() => ({ items: [] })),
         adminCatalogApi.listCategories().catch(() => ({ items: [] })),
+        canViewCosts ? fetchInventoryCostComparison().catch(() => null) : Promise.resolve(null),
       ]);
       setOverview(ov);
+      setCostComparison(compRes);
       setProducts(
         (prodRes.items ?? []).map((p) => ({
           id: Number(p.id),
@@ -345,17 +350,17 @@ export function PricingManagementView() {
       );
       setPaperForm((prev) => ({
         ...prev,
-        paperTypeId: prev.paperTypeId || (ov.paperTypes[0]?.id ? String(ov.paperTypes[0].id) : ''),
+        paperTypeId: prev.paperTypeId || (ov.paperTypes?.[0]?.id ? String(ov.paperTypes[0].id) : ''),
       }));
       setPrintRateForm((prev) => ({
         ...prev,
-        machineId: prev.machineId || (ov.machines[0]?.id ? String(ov.machines[0].id) : ''),
+        machineId: prev.machineId || (ov.machines?.[0]?.id ? String(ov.machines[0].id) : ''),
       }));
       setFinishForm((prev) => ({
         ...prev,
         finishingOptionId:
           prev.finishingOptionId ||
-          (ov.finishingOptions[0]?.id ? String(ov.finishingOptions[0].id) : ''),
+          (ov.finishingOptions?.[0]?.id ? String(ov.finishingOptions[0].id) : ''),
       }));
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to load pricing workspace.');
@@ -1084,12 +1089,12 @@ export function PricingManagementView() {
             <div className="space-y-6">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                 {[
-                  { label: 'Paper Rates', value: overview.counts.activePaperRates },
-                  { label: 'Press Machines', value: overview.counts.machines },
-                  { label: 'Printing Rates', value: overview.counts.activePrintingRates },
-                  { label: 'Published Rules', value: overview.counts.publishedRules },
-                  { label: 'Active Tax Rules', value: overview.counts.activeTaxRates },
-                  { label: 'Price Snapshots', value: overview.counts.snapshotsCount },
+                  { label: 'Paper Rates', value: overview.counts?.activePaperRates ?? 0 },
+                  { label: 'Press Machines', value: overview.counts?.machines ?? 0 },
+                  { label: 'Printing Rates', value: overview.counts?.activePrintingRates ?? 0 },
+                  { label: 'Published Rules', value: overview.counts?.publishedRules ?? 0 },
+                  { label: 'Active Tax Rules', value: overview.counts?.activeTaxRates ?? 0 },
+                  { label: 'Price Snapshots', value: overview.counts?.snapshotsCount ?? 0 },
                 ].map((stat) => (
                   <div
                     key={stat.label}
@@ -1123,6 +1128,83 @@ export function PricingManagementView() {
                   ))}
                 </div>
               </div>
+
+              {canViewCosts && costComparison && (
+                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-sm text-[#142B4A]">
+                        {language === 'bn'
+                          ? 'ইনভেন্টরি ও প্রাইসিং কাগজ খরচ তুলনা (শুধুমাত্র পাঠযোগ্য)'
+                          : 'Read-Only Inventory Cost Comparison'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        {language === 'bn' ? costComparison.noteBn : costComparison.noteEn}
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                      Valuation: {costComparison.valuationMethod}
+                    </span>
+                  </div>
+                  {(costComparison.items ?? []).length === 0 ? (
+                    <p className="text-slate-500">
+                      {language === 'bn'
+                        ? 'তুলনার জন্য কোনো সক্রিয় কাগজের রেট পাওয়া যায়নি।'
+                        : 'No active paper rates available for inventory cost comparison yet.'}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                          <tr>
+                            <th className="p-2.5">Paper / GSM</th>
+                            <th className="p-2.5">Pricing Cost/Sheet</th>
+                            <th className="p-2.5">Linked Inventory SKU</th>
+                            <th className="p-2.5">Inv. Avg Cost</th>
+                            <th className="p-2.5">Last PO Cost</th>
+                            <th className="p-2.5">On Hand</th>
+                            <th className="p-2.5">Variance</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(costComparison.items ?? []).map((row) => (
+                            <tr key={row.paperRateId}>
+                              <td className="p-2.5 font-semibold text-[#142B4A]">
+                                {language === 'bn' ? row.paperTypeNameBn : row.paperTypeNameEn} ·{' '}
+                                {row.gsm} GSM
+                              </td>
+                              <td className="p-2.5 tabular-nums">
+                                ৳{Number(row.pricingCostPerSheet).toFixed(4)}
+                              </td>
+                              <td className="p-2.5 font-mono text-slate-600">
+                                {row.inventorySku || 'Unlinked'}
+                              </td>
+                              <td className="p-2.5 tabular-nums">
+                                {row.inventoryAverageCost !== null
+                                  ? `৳${row.inventoryAverageCost.toFixed(4)}`
+                                  : '—'}
+                              </td>
+                              <td className="p-2.5 tabular-nums">
+                                {row.inventoryLastPurchaseCost !== null
+                                  ? `৳${row.inventoryLastPurchaseCost.toFixed(4)}`
+                                  : '—'}
+                              </td>
+                              <td className="p-2.5 tabular-nums">
+                                {row.onHandQty} {row.inventoryUnitCode || ''}
+                              </td>
+                              <td className="p-2.5 tabular-nums">
+                                {row.variancePercent !== null
+                                  ? `${row.variancePercent > 0 ? '+' : ''}${row.variancePercent}%`
+                                  : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

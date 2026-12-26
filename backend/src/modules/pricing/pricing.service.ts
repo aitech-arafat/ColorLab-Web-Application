@@ -328,6 +328,88 @@ export class PricingService {
       ...(snapshotUuid ? { snapshotUuid } : {}),
     };
   }
+
+  async getInventoryCostComparison() {
+    const { queryRows } = await import('../../config/database.js');
+    const [policyRows, rows] = await Promise.all([
+      queryRows<any[]>(
+        `SELECT setting_value FROM settings WHERE setting_key = 'inventory_valuation_method' LIMIT 1`,
+      ),
+      queryRows<any[]>(
+        `SELECT pr.id AS paper_rate_id, pt.id AS paper_type_id, pt.name_en AS paper_type_name_en,
+                pt.name_bn AS paper_type_name_bn, pr.gsm, pr.sheet_size_label,
+                pr.cost_per_sheet AS pricing_cost_per_sheet, pr.purchase_rate AS pricing_purchase_rate,
+                ii.id AS inventory_item_id, ii.sku, ii.name_en AS inventory_item_name_en,
+                ii.average_unit_cost, ii.last_purchase_cost, ii.sheets_per_ream,
+                COALESCE(SUM(sb.quantity_on_hand), 0) AS on_hand_qty,
+                mu.unit_code AS inventory_unit_code,
+                sup.name AS preferred_supplier_name,
+                si.last_unit_price AS supplier_last_price
+         FROM paper_rates pr
+         JOIN paper_types pt ON pt.id = pr.paper_type_id
+         LEFT JOIN inventory_items ii
+           ON ii.paper_type_id = pr.paper_type_id
+          AND (ii.gsm IS NULL OR ii.gsm = pr.gsm)
+          AND ii.deleted_at IS NULL
+          AND ii.archived_at IS NULL
+         LEFT JOIN measurement_units mu ON mu.id = ii.unit_id
+         LEFT JOIN stock_balances sb ON sb.inventory_item_id = ii.id
+         LEFT JOIN suppliers sup ON sup.id = ii.preferred_supplier_id
+         LEFT JOIN supplier_items si ON si.supplier_id = ii.preferred_supplier_id AND si.inventory_item_id = ii.id
+         WHERE pr.is_active = 1
+         GROUP BY pr.id, pt.id, pr.gsm, pr.sheet_size_label, pr.cost_per_sheet, pr.purchase_rate,
+                  ii.id, ii.sku, ii.name_en, ii.average_unit_cost, ii.last_purchase_cost,
+                  ii.sheets_per_ream, mu.unit_code, sup.name, si.last_unit_price
+         ORDER BY pt.name_en ASC, pr.gsm ASC
+         LIMIT 60`,
+      ),
+    ]);
+
+    const valMethod = String(policyRows[0]?.setting_value ?? 'unconfigured');
+    const valuationConfigured = valMethod === 'weighted_average' || valMethod === 'fifo';
+
+    return {
+      readOnly: true,
+      valuationMethod: valuationConfigured ? valMethod : 'unconfigured',
+      noteEn:
+        'Read-only comparison between configured paper pricing rates and live inventory costs. Public and customer selling calculations are never auto-overwritten.',
+      noteBn:
+        'প্রাইসিং পেপার রেট ও লাইভ ইনভেন্টরি খরচের শুধুমাত্র পাঠযোগ্য তুলনা। পাবলিক বা কাস্টমার বিক্রয়মূল্য স্বয়ংক্রিয়ভাবে পরিবর্তিত হয় না।',
+      items: rows.map((r) => {
+        const pricingCost = Number(r.pricing_cost_per_sheet ?? 0);
+        const invCost =
+          valuationConfigured && r.average_unit_cost !== null && r.average_unit_cost !== undefined
+            ? Number(r.average_unit_cost)
+            : null;
+        const variancePercent =
+          invCost !== null && pricingCost > 0
+            ? Number((((invCost - pricingCost) / pricingCost) * 100).toFixed(2))
+            : null;
+        return {
+          paperRateId: Number(r.paper_rate_id),
+          paperTypeNameEn: String(r.paper_type_name_en),
+          paperTypeNameBn: String(r.paper_type_name_bn),
+          gsm: Number(r.gsm),
+          sheetSizeLabel: r.sheet_size_label ? String(r.sheet_size_label) : null,
+          pricingCostPerSheet: pricingCost,
+          pricingPurchaseRate: r.pricing_purchase_rate !== null ? Number(r.pricing_purchase_rate) : null,
+          inventoryItemId: r.inventory_item_id ? Number(r.inventory_item_id) : null,
+          inventorySku: r.sku ? String(r.sku) : null,
+          inventoryItemNameEn: r.inventory_item_name_en ? String(r.inventory_item_name_en) : null,
+          inventoryUnitCode: r.inventory_unit_code ? String(r.inventory_unit_code) : null,
+          inventoryAverageCost: invCost,
+          inventoryLastPurchaseCost:
+            r.last_purchase_cost !== null && r.last_purchase_cost !== undefined
+              ? Number(r.last_purchase_cost)
+              : null,
+          preferredSupplierName: r.preferred_supplier_name ? String(r.preferred_supplier_name) : null,
+          supplierLastPrice: r.supplier_last_price !== null ? Number(r.supplier_last_price) : null,
+          onHandQty: Number(r.on_hand_qty ?? 0),
+          variancePercent,
+        };
+      }),
+    };
+  }
 }
 
 export const pricingService = new PricingService();

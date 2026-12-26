@@ -914,20 +914,41 @@ export function ProductionJobDetailDrawer({
       {subTab === 'materials_wastage' && card && (
         <div className="grid lg:grid-cols-12 gap-6 text-xs">
           <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-[#142B4A]">
-                Material Requirements & Phase 11 Inventory Request Queue
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Stock balances are managed in Phase 11; Phase 10 logs planned needs and formal material requests.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#142B4A]">
+                  {isBn
+                    ? 'উপকরণ চাহিদা ও ইনভেন্টরি ইস্যু কিউ'
+                    : 'Material Requirements & Live Inventory Allocation'}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {isBn
+                    ? 'লাইভ ওয়্যারহাউস স্টক থেকে রিজার্ভেশন, ইস্যু ও অবশিষ্ট ফেরত সরাসরি ইনভেন্টরি মডিউলে সমন্বিত হয়।'
+                    : 'Live usable stock is synced from Phase 11 warehouses; issue and return transactions post directly to Stock Ledger.'}
+                </p>
+              </div>
+              <a
+                href="/admin/inventory?tab=production"
+                className="px-3 py-1.5 rounded-lg bg-[#142B4A] hover:bg-[#F28C28] text-white font-semibold transition-colors"
+              >
+                {isBn ? 'ইনভেন্টরিতে ইস্যু করুন' : 'Open Inventory Issue Queue'}
+              </a>
             </div>
             <div className="space-y-2.5">
               {detail.materials.map((m) => (
                 <div key={m.id} className="p-3 rounded-lg border border-slate-200 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-[#142B4A]">
-                      {m.material_name} ({m.material_category})
+                    <div>
+                      <div className="font-bold text-[#142B4A]">
+                        {m.material_name} ({m.material_category})
+                      </div>
+                      {m.inventory_sku && (
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          SKU: {m.inventory_sku} · {m.inventory_item_name_en} · Usable Stock:{' '}
+                          <strong className="text-emerald-700">{m.usable_available ?? 0}</strong>{' '}
+                          {m.measurement_unit_code} · Issues: {m.material_issue_count ?? 0}
+                        </div>
+                      )}
                     </div>
                     <span className="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[10px]">
                       {m.availability_status}
@@ -939,6 +960,11 @@ export function ProductionJobDetailDrawer({
                     <strong>
                       {m.planned_quantity} {m.measurement_unit_code}
                     </strong>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Reserved: {m.reserved_quantity ?? 0} · Issued: {m.issued_quantity ?? 0} ·
+                      Consumed: {m.consumed_quantity ?? 0} · Returned: {m.returned_quantity ?? 0} ·
+                      Wasted: {m.wasted_quantity ?? 0}
+                    </div>
                   </div>
                   {permissions.canManageMaterials && (
                     <button
@@ -949,7 +975,7 @@ export function ProductionJobDetailDrawer({
                       }}
                       className="text-[#F28C28] font-semibold hover:underline cursor-pointer"
                     >
-                      Submit Material Request (Phase 11 Hook)
+                      Submit Material Request (Inventory Sync)
                     </button>
                   )}
                   {matReqId === m.id && (

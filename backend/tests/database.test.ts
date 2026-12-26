@@ -17,14 +17,14 @@ import { loadSeedFiles } from '../src/utils/seedRunner.js';
 import { buildCleanInstallSql } from '../src/utils/generateInstallSql.js';
 
 describe('ColorLab Printers — Phase 02 Database Architecture', () => {
-  it('loads all 24 ordered SQL migrations with unique sequential versions', async () => {
+  it('loads all 29 ordered SQL migrations with unique sequential versions', async () => {
     const migrations = await loadMigrationFiles();
-    expect(migrations).toHaveLength(24);
+    expect(migrations).toHaveLength(29);
     expect(migrations[0].version).toBe('0001');
-    expect(migrations[migrations.length - 1].version).toBe('0024');
+    expect(migrations[migrations.length - 1].version).toBe('0029');
 
     const versions = migrations.map((m) => m.version);
-    expect(new Set(versions).size).toBe(24);
+    expect(new Set(versions).size).toBe(29);
   });
 
   it('produces deterministic SHA-256 checksums for migration files', async () => {
@@ -60,9 +60,9 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(statements[1]).toContain('CREATE TABLE example');
   });
 
-  it('loads all 11 essential baseline seeds with repeat-safe SQL', async () => {
+  it('loads all 16 essential baseline seeds with repeat-safe SQL', async () => {
     const seeds = await loadSeedFiles();
-    expect(seeds).toHaveLength(11);
+    expect(seeds).toHaveLength(16);
     for (const seed of seeds) {
       expect(
         seed.sql.includes('ON DUPLICATE KEY UPDATE') || seed.sql.includes('INSERT IGNORE'),
@@ -75,7 +75,7 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     const migrations = await loadMigrationFiles();
     const combinedMigrations = migrations.map((m) => m.sql).join('\n');
     const tableMatches = combinedMigrations.match(/^CREATE TABLE IF NOT EXISTS /gm) ?? [];
-    expect(tableMatches.length).toBe(171);
+    expect(tableMatches.length).toBe(263);
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS media_assets');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_option_rules');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_specification_templates');
@@ -110,6 +110,54 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_staff_assignments');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_cost_records');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS production_change_requests');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS inventory_batches');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS stock_reservations');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS warehouse_staff_assignments');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS supplier_quotations');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS goods_receipts');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS incoming_quality_inspections');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS landed_cost_records');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS supplier_invoices');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS finished_goods_receipts');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS payment_accounts');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS payment_evidence');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS payment_allocations');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS payment_gateway_configs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS cash_register_sessions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS accounting_event_mappings');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS accounting_events');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS bank_reconciliation_sessions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS opening_balance_batches');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS courier_providers');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS delivery_pricing_rules');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS shipment_packages');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS courier_bookings');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS courier_webhook_events');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS delivery_evidence');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS cod_collections');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS cod_staff_handovers');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS cod_courier_settlements');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS delivery_audit_logs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_events');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_template_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_preference_rules');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_provider_configs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_consents');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS notification_queue_runs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS saved_reports');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS settings_definitions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS settings_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS integration_configs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS public_content_versions');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS maintenance_mode_events');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS backup_records');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_metadata');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_redirects');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_404_logs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_audit_runs');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_audit_findings');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_change_history');
+    expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS seo_integration_configs');
 
     const seeds = await loadSeedFiles();
     const combinedSeeds = seeds.map((s) => s.sql).join('\n');
@@ -170,6 +218,26 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(combinedSeeds).toContain("'production.inspect_qc'");
     expect(combinedSeeds).toContain("'production.complete'");
     expect(combinedSeeds).toContain("'production.view_costs'");
+    expect(combinedSeeds).toContain("'inventory.view_costs'");
+    expect(combinedSeeds).toContain("'inventory.manage_warehouses'");
+    expect(combinedSeeds).toContain("'suppliers.view_documents'");
+    expect(combinedSeeds).toContain("'purchases.approve_over_receipt'");
+    expect(combinedSeeds).toContain("'accounting.manage_coa'");
+    expect(combinedSeeds).toContain("'accounting.manage_periods'");
+    expect(combinedSeeds).toContain("'payments.verify'");
+    expect(combinedSeeds).toContain("'payments.approve_refund'");
+    expect(combinedSeeds).toContain("'delivery.create_shipment'");
+    expect(combinedSeeds).toContain("'delivery.manage_couriers'");
+    expect(combinedSeeds).toContain("'delivery.verify_cod'");
+    expect(combinedSeeds).toContain("'delivery.reconcile_cod'");
+    expect(combinedSeeds).toContain("'notifications.manage_templates'");
+    expect(combinedSeeds).toContain("'notifications.manage_providers'");
+    expect(combinedSeeds).toContain("'reports.view_executive'");
+    expect(combinedSeeds).toContain("'reports.manage_saved'");
+    expect(combinedSeeds).toContain("'settings.manage_business'");
+    expect(combinedSeeds).toContain("'settings.manage_security'");
+    expect(combinedSeeds).toContain("'settings.manage_maintenance'");
+    expect(combinedSeeds).toContain("'unconfigured'");
     expect(combinedSeeds).toContain("'art_card'");
     expect(combinedSeeds).not.toMatch(/INSERT INTO products\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO paper_rates\b/i);
@@ -189,6 +257,58 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(combinedSeeds).not.toMatch(/INSERT INTO production_schedules\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO quality_control_records\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO production_cost_records\b/i);
+    const phase11Seed = seeds.find((s) => s.filename.includes('0012_'));
+    expect(phase11Seed).toBeDefined();
+    expect(phase11Seed!.sql).not.toMatch(/INSERT INTO warehouses\b/i);
+    const phase12Seed = seeds.find((s) => s.filename.includes('0013_'));
+    expect(phase12Seed).toBeDefined();
+    const phase13Seed = seeds.find((s) => s.filename.includes('0014_'));
+    expect(phase13Seed).toBeDefined();
+    const phase14Seed = seeds.find((s) => s.filename.includes('0015_'));
+    expect(phase14Seed).toBeDefined();
+    const phase16_1Seed = seeds[seeds.length - 1];
+    expect(phase16_1Seed.filename).toContain('0016_');
+    expect(combinedSeeds).toContain("'seo.view'");
+    expect(combinedSeeds).toContain("'seo.manage_redirects'");
+    expect(combinedSeeds).toContain("'seo.bulk_edit'");
+    expect(combinedSeeds).not.toMatch(/INSERT INTO seo_audit_runs\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO seo_redirects\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO seo_404_logs\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO inventory_items\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO opening_stocks\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO stock_balances\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO stock_movements\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO suppliers\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO supplier_quotations\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO purchase_orders\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO goods_receipts\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO supplier_invoices\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO purchase_returns\b/i);
+    // Phase 12 Zero Synthetic Financial Data guarantee
+    expect(combinedSeeds).not.toMatch(/INSERT INTO payments\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO sales_invoices\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO journal_entries\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO expenses\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO income_entries\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO credit_notes\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO debit_notes\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO opening_balance_batches\b/i);
+    // Phase 13 Zero Synthetic Delivery / COD Data guarantee
+    expect(combinedSeeds).not.toMatch(/INSERT INTO shipments\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO courier_bookings\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO delivery_attempts\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO cod_collections\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO cod_staff_handovers\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO cod_courier_settlements\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO delivery_evidence\b/i);
+    // Phase 14 Zero Synthetic Notification / Report / Backup Data guarantee
+    expect(combinedSeeds).not.toMatch(/INSERT INTO notifications\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO notification_queue\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO notification_delivery_logs\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO report_exports\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO saved_reports\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO backup_records\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO maintenance_mode_events\b/i);
   });
 
   it('generates clean-install phpMyAdmin SQL matching migration & seed checksums without unsafe statements', async () => {
