@@ -1214,11 +1214,11 @@ export class CustomersRepository {
       `SELECT
          sp.*,
          pt.name AS product_name_en,
-         ct.name AS category_name_en,
+         cat.name_en AS category_name_en,
          u.full_name AS approved_by_name
        FROM customer_special_pricing sp
        LEFT JOIN product_translations pt ON pt.product_id = sp.product_id AND pt.language_code = 'en'
-       LEFT JOIN category_translations ct ON ct.category_id = sp.category_id AND ct.language_code = 'en'
+       LEFT JOIN categories cat ON cat.id = sp.category_id
        LEFT JOIN users u ON u.id = sp.approved_by
        WHERE sp.customer_id = ?
        ORDER BY sp.is_active DESC, sp.created_at DESC`,

@@ -27,6 +27,7 @@ import type {
   CustomerListItemView,
   CustomerServiceIssueView,
 } from '../../types/erp';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 export function CrmWorkspaceView() {
   const { language } = useLanguage();
@@ -327,7 +328,7 @@ export function CrmWorkspaceView() {
             label={isBn ? 'কাস্টমার সংখ্যা' : 'Scoped Customers'}
             value={workspace.assignedCustomersCount}
             icon={Users}
-            onClick={() => navigate('/admin/customers')}
+            onClick={() => navigate(resolveAdminUrl('/customers'))}
           />
           <KpiMetricCard
             label={isBn ? 'সক্রিয় অনুসন্ধান' : 'Active Inquiries'}
@@ -479,7 +480,7 @@ export function CrmWorkspaceView() {
                           <button
                             type="button"
                             onClick={() =>
-                              navigate(`/admin/quotations?q=${encodeURIComponent(inq.convertedQuoteNumber!)}`)
+                              navigate(resolveAdminUrl(`/quotations?q=${encodeURIComponent(inq.convertedQuoteNumber!)}`))
                             }
                             className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline cursor-pointer"
                           >
@@ -561,7 +562,7 @@ export function CrmWorkspaceView() {
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => navigate(`/admin/customers/${fu.customerId}`)}
+                          onClick={() => navigate(resolveAdminUrl(`/customers/${fu.customerId}`))}
                           className="font-semibold text-[#142B4A] hover:text-[#F28C28] cursor-pointer"
                         >
                           {fu.customerName || fu.customerCode || `#${fu.customerId}`}
@@ -663,7 +664,7 @@ export function CrmWorkspaceView() {
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => navigate(`/admin/customers/${iss.customerId}`)}
+                          onClick={() => navigate(resolveAdminUrl(`/customers/${iss.customerId}`))}
                           className="font-semibold text-[#142B4A] hover:text-[#F28C28] cursor-pointer"
                         >
                           {iss.customerName || iss.customerCode || `#${iss.customerId}`}

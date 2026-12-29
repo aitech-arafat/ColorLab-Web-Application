@@ -13,9 +13,15 @@ export function apiNotFoundHandler(req: Request, res: Response): void {
   });
 }
 
+function redactErrorMessage(message: string): string {
+  return message
+    .replace(/(password|secret|token|authorization|api[_-]?key)\s*[:=]\s*['"]?[^\s'",}]+/gi, '$1=[REDACTED]')
+    .slice(0, 400);
+}
+
 export function apiErrorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
@@ -26,6 +32,21 @@ export function apiErrorHandler(
         code: err.code,
         message: err.message,
         ...(err.details !== undefined ? { details: err.details } : {}),
+      },
+    });
+    return;
+  }
+
+  if (
+    err instanceof SyntaxError &&
+    'body' in err &&
+    (err as SyntaxError & { status?: number }).status === 400
+  ) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Malformed JSON request payload.',
       },
     });
     return;
@@ -63,7 +84,13 @@ export function apiErrorHandler(
     return;
   }
 
-  console.error('[API Error]', err instanceof Error ? err.message : 'Unknown error');
+  const rawMsg = err instanceof Error ? err.message : 'Unknown error';
+  console.error('[API Error]', {
+    method: req.method,
+    path: req.path,
+    code: 'INTERNAL_SERVER_ERROR',
+    message: redactErrorMessage(rawMsg),
+  });
 
   res.status(500).json({
     success: false,

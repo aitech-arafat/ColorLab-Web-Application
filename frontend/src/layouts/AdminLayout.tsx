@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
+  Blocks,
   Boxes,
   Building2,
   Calculator,
@@ -19,7 +20,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Palette,
   Printer,
+  RefreshCw,
   ScrollText,
   Search,
   Settings,
@@ -39,6 +42,24 @@ import { useAuth } from '../app/AuthContext';
 import { useLanguage } from '../app/LanguageContext';
 import { erpApi } from '../services/erpApi';
 import type { GlobalSearchGroup, NotificationItem } from '../types/erp';
+import { resolveAdminUrl } from '../applications/shared/adminPath';
+import { apiRequest } from '../services/authApi';
+
+const SECTION_TO_MODULE_ID: Partial<Record<AdminSectionKey, string>> = {
+  notifications: 'notification_management',
+  reports: 'reports',
+  coupons: 'shopping_cart',
+  artwork: 'artwork_management',
+  production: 'production_management',
+  inventory: 'inventory_management',
+  warehouses: 'inventory_management',
+  suppliers: 'supplier_management',
+  purchases: 'purchase_management',
+  accounting: 'accounting',
+  delivery: 'delivery_management',
+  delivery_my_work: 'delivery_management',
+  seo: 'seo_management',
+};
 
 export type AdminSectionKey =
   | 'dashboard'
@@ -66,6 +87,9 @@ export type AdminSectionKey =
   | 'reports'
   | 'audit_logs'
   | 'seo'
+  | 'modules'
+  | 'appearance'
+  | 'updates'
   | 'settings'
   | 'profile';
 
@@ -91,21 +115,21 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'dashboard',
-        routePath: '/admin',
+        routePath: resolveAdminUrl(''),
         en: 'ERP Dashboard',
         bn: 'ইআরপি ড্যাশবোর্ড',
         icon: LayoutDashboard,
       },
       {
         key: 'notifications',
-        routePath: '/admin/notifications',
+        routePath: resolveAdminUrl('/notifications'),
         en: 'Notifications',
         bn: 'নোটিফিকেশন',
         icon: Bell,
       },
       {
         key: 'reports',
-        routePath: '/admin/reports',
+        routePath: resolveAdminUrl('/reports'),
         en: 'Reports & Analytics',
         bn: 'রিপোর্ট ও অ্যানালিটিক্স',
         icon: BarChart3,
@@ -129,7 +153,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'customers',
-        routePath: '/admin/customers',
+        routePath: resolveAdminUrl('/customers'),
         en: 'Customer Directory',
         bn: 'কাস্টমার ডিরেক্টরি',
         icon: Users,
@@ -137,7 +161,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'customer_groups',
-        routePath: '/admin/customer-groups',
+        routePath: resolveAdminUrl('/customer-groups'),
         en: 'Groups & Tiers',
         bn: 'গ্রুপ ও শ্রেণীবিভাগ',
         icon: UsersRound,
@@ -145,7 +169,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'crm',
-        routePath: '/admin/crm',
+        routePath: resolveAdminUrl('/crm'),
         en: 'CRM Workspace',
         bn: 'সিআরএম ওয়ার্কস্পেস',
         icon: Headset,
@@ -159,7 +183,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'orders',
-        routePath: '/admin/orders',
+        routePath: resolveAdminUrl('/orders'),
         en: 'Orders Management',
         bn: 'অর্ডার ব্যবস্থাপনা',
         icon: ClipboardList,
@@ -167,7 +191,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'quotations',
-        routePath: '/admin/quotations',
+        routePath: resolveAdminUrl('/quotations'),
         en: 'Custom Quotations',
         bn: 'কাস্টম কোটেশন',
         icon: FileSpreadsheet,
@@ -175,7 +199,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'coupons',
-        routePath: '/admin/coupons',
+        routePath: resolveAdminUrl('/coupons'),
         en: 'Coupons & Promos',
         bn: 'কুপন ও অফার',
         icon: Tag,
@@ -190,7 +214,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'categories',
-        routePath: '/admin/categories',
+        routePath: resolveAdminUrl('/categories'),
         en: 'Categories',
         bn: 'ক্যাটাগরি',
         icon: FolderTree,
@@ -205,7 +229,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'products',
-        routePath: '/admin/products',
+        routePath: resolveAdminUrl('/products'),
         en: 'Products',
         bn: 'পণ্য তালিকা',
         icon: ShoppingBag,
@@ -213,7 +237,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'pricing',
-        routePath: '/admin/pricing',
+        routePath: resolveAdminUrl('/pricing'),
         en: 'Pricing Engine',
         bn: 'প্রাইসিং ইঞ্জিন',
         icon: Calculator,
@@ -221,7 +245,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'artwork',
-        routePath: '/admin/artwork',
+        routePath: resolveAdminUrl('/artwork'),
         en: 'Artwork Review',
         bn: 'আর্টওয়ার্ক রিভিউ',
         icon: FileCheck2,
@@ -244,7 +268,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'production',
-        routePath: '/admin/production',
+        routePath: resolveAdminUrl('/production'),
         en: 'Production & Job Cards',
         bn: 'প্রোডাকশন ও জব কার্ড',
         icon: Wrench,
@@ -272,7 +296,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'inventory',
-        routePath: '/admin/inventory',
+        routePath: resolveAdminUrl('/inventory'),
         en: 'Inventory & Stock',
         bn: 'ইনভেন্টরি ও স্টক',
         icon: Boxes,
@@ -288,7 +312,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'warehouses',
-        routePath: '/admin/warehouses',
+        routePath: resolveAdminUrl('/warehouses'),
         en: 'Warehouses & Bins',
         bn: 'ওয়্যারহাউস ও বিন',
         icon: Warehouse,
@@ -302,7 +326,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'suppliers',
-        routePath: '/admin/suppliers',
+        routePath: resolveAdminUrl('/suppliers'),
         en: 'Suppliers',
         bn: 'সাপ্লায়ার তালিকা',
         icon: Building2,
@@ -316,7 +340,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'purchases',
-        routePath: '/admin/purchases',
+        routePath: resolveAdminUrl('/purchases'),
         en: 'Purchase & GRN',
         bn: 'ক্রয় ও জিআরএন',
         icon: ShoppingCart,
@@ -340,7 +364,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'accounting',
-        routePath: '/admin/accounting',
+        routePath: resolveAdminUrl('/accounting'),
         en: 'Payments & Accounting',
         bn: 'পেমেন্ট ও অ্যাকাউন্টিং',
         icon: CreditCard,
@@ -365,7 +389,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'delivery',
-        routePath: '/admin/delivery',
+        routePath: resolveAdminUrl('/delivery'),
         en: 'Delivery & COD Hub',
         bn: 'ডেলিভারি ও COD ব্যবস্থাপনা',
         icon: Truck,
@@ -379,7 +403,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'delivery_my_work',
-        routePath: '/admin/delivery/my-work',
+        routePath: resolveAdminUrl('/delivery/my-work'),
         en: 'My Assigned Deliveries',
         bn: 'আমার ডেলিভারি কাজ',
         icon: ClipboardList,
@@ -399,7 +423,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       {
         key: 'staff',
-        routePath: '/admin/staff',
+        routePath: resolveAdminUrl('/staff'),
         en: 'Users & Staff',
         bn: 'ব্যবহারকারী ও স্টাফ',
         icon: ShieldCheck,
@@ -407,7 +431,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'roles',
-        routePath: '/admin/roles',
+        routePath: resolveAdminUrl('/roles'),
         en: '11 RBAC Roles',
         bn: '১১টি রোল ও পারমিশন',
         icon: KeyRound,
@@ -415,7 +439,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'audit_logs',
-        routePath: '/admin/audit-logs',
+        routePath: resolveAdminUrl('/audit-logs'),
         en: 'Audit Logs',
         bn: 'অডিট লগ',
         icon: ScrollText,
@@ -423,15 +447,39 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'seo',
-        routePath: '/admin/seo',
+        routePath: resolveAdminUrl('/seo'),
         en: 'SEO Manager',
         bn: 'এসইও ম্যানেজার',
         icon: Globe,
         requiredAnyPermissions: ['seo.view', 'seo.manage_settings', 'seo.manage_metadata'],
       },
       {
+        key: 'modules',
+        routePath: resolveAdminUrl('/modules'),
+        en: 'Modules',
+        bn: 'মডিউলসমূহ',
+        icon: Blocks,
+        requiredAnyPermissions: ['modules.view', 'modules.manage', 'settings.manage_security'],
+      },
+      {
+        key: 'appearance',
+        routePath: resolveAdminUrl('/appearance'),
+        en: 'Appearance',
+        bn: 'অ্যাপিয়ারেন্স ও থিম',
+        icon: Palette,
+        requiredAnyPermissions: ['themes.view', 'themes.customize', 'themes.manage', 'settings.manage'],
+      },
+      {
+        key: 'updates',
+        routePath: resolveAdminUrl('/updates'),
+        en: 'Updates',
+        bn: 'আপডেট সেন্টার',
+        icon: RefreshCw,
+        requiredAnyPermissions: ['updates.view', 'modules.update', 'themes.update'],
+      },
+      {
         key: 'settings',
-        routePath: '/admin/settings',
+        routePath: resolveAdminUrl('/settings'),
         en: 'System Settings',
         bn: 'সিস্টেম সেটিংস',
         icon: Settings,
@@ -439,7 +487,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
       {
         key: 'profile',
-        routePath: '/admin/profile',
+        routePath: resolveAdminUrl('/profile'),
         en: 'My Profile & Sessions',
         bn: 'আমার প্রোফাইল ও সেশন',
         icon: UserCog,
@@ -499,9 +547,17 @@ export function AdminLayout({ activeSection, onSelectSection, children }: AdminL
   const [recentNotifs, setRecentNotifs] = useState<NotificationItem[]>([]);
   const notifBoxRef = useRef<HTMLDivElement | null>(null);
 
+  const [activeModules, setActiveModules] = useState<Set<string> | null>(null);
+
   useEffect(() => {
     if (databaseStatus !== 'ready') return;
     let active = true;
+    apiRequest<{ activeModules?: string[] }>('/admin/core/navigation')
+      .then((res) => {
+        if (!active || !Array.isArray(res.activeModules)) return;
+        setActiveModules(new Set(res.activeModules));
+      })
+      .catch(() => undefined);
     erpApi
       .listNotifications({ limit: 5, page: 1 })
       .then((res) => {
@@ -589,7 +645,7 @@ export function AdminLayout({ activeSection, onSelectSection, children }: AdminL
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true });
+    navigate(resolveAdminUrl('/login'), { replace: true });
   };
 
   return (
@@ -629,11 +685,16 @@ export function AdminLayout({ activeSection, onSelectSection, children }: AdminL
 
           <nav className="p-3 space-y-3 overflow-y-auto flex-1" aria-label="Admin ERP navigation">
             {NAV_GROUPS.map((group) => {
-              const visibleItems = group.items.filter(
-                (item) =>
-                  !item.requiredAnyPermissions ||
-                  hasAnyPermission(...item.requiredAnyPermissions),
-              );
+              const visibleItems = group.items.filter((item) => {
+                if (item.requiredAnyPermissions && !hasAnyPermission(...item.requiredAnyPermissions)) {
+                  return false;
+                }
+                const mappedMod = SECTION_TO_MODULE_ID[item.key];
+                if (activeModules && mappedMod && !activeModules.has(mappedMod)) {
+                  return false;
+                }
+                return true;
+              });
               if (visibleItems.length === 0) return null;
               const containsActive = visibleItems.some((i) => i.key === activeSection);
               const isExpanded = expandedGroups[group.groupKey] || containsActive;
@@ -820,7 +881,7 @@ export function AdminLayout({ activeSection, onSelectSection, children }: AdminL
                       type="button"
                       onClick={() => {
                         setNotifOpen(false);
-                        handleSelect('notifications', '/admin/notifications');
+                        handleSelect('notifications', resolveAdminUrl('/notifications'));
                       }}
                       className="text-[11px] font-semibold text-[#F28C28] hover:underline cursor-pointer"
                     >

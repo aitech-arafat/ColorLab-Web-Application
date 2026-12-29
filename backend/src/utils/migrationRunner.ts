@@ -16,6 +16,8 @@ export interface MigrationRunSummary {
   applied: string[];
   skipped: string[];
   logs: string[];
+  durationMs?: number;
+  statementCounts?: Record<string, number>;
 }
 
 export interface MigrationStatusSummary {
@@ -25,12 +27,27 @@ export interface MigrationStatusSummary {
   failedCount: number;
   pendingFiles: string[];
   failedFiles: string[];
+  checksumMismatches?: string[];
+  missingOnDisk?: string[];
+  recoveryGuidance?: string[];
 }
 
 export const MIGRATIONS_DIR = path.resolve(process.cwd(), 'backend/database/migrations');
 
 export function computeSqlChecksum(sql: string): string {
   return crypto.createHash('sha256').update(sql, 'utf8').digest('hex');
+}
+
+/**
+ * Returns true if the character at `index` is preceded by an odd number of
+ * consecutive backslashes (meaning it is escaped inside a MySQL string literal).
+ */
+export function isEscapedByBackslash(sql: string, index: number): boolean {
+  let backslashCount = 0;
+  for (let i = index - 1; i >= 0 && sql[i] === '\\'; i -= 1) {
+    backslashCount += 1;
+  }
+  return backslashCount % 2 === 1;
 }
 
 /**
@@ -88,13 +105,16 @@ export function splitSqlStatements(sql: string): string[] {
         i += 1;
         continue;
       }
-      const prev = sql[i - 1] ?? '';
-      if (prev !== '\\') {
+      if (!isEscapedByBackslash(sql, i)) {
         inSingleQuote = !inSingleQuote;
       }
     } else if (ch === '"' && !inSingleQuote && !inBacktick) {
-      const prev = sql[i - 1] ?? '';
-      if (prev !== '\\') {
+      if (inDoubleQuote && next === '"') {
+        current += '""';
+        i += 1;
+        continue;
+      }
+      if (!isEscapedByBackslash(sql, i)) {
         inDoubleQuote = !inDoubleQuote;
       }
     } else if (ch === '`' && !inSingleQuote && !inDoubleQuote) {
@@ -225,14 +245,25 @@ export async function getMigrationStatus(
     }
 
     const [rows] = await conn.query<RowDataPacket[]>(
-      'SELECT version, filename, status FROM schema_migrations',
+      'SELECT version, filename, checksum, status FROM schema_migrations',
     );
     const ledgerByVersion = new Map(
-      rows.map((r) => [String(r.version), { filename: String(r.filename), status: String(r.status) }]),
+      rows.map((r) => [
+        String(r.version),
+        {
+          filename: String(r.filename),
+          checksum: String(r.checksum ?? ''),
+          status: String(r.status),
+        },
+      ]),
     );
 
+    const diskVersions = new Set(files.map((f) => f.version));
     const pendingFiles: string[] = [];
     const failedFiles: string[] = [];
+    const checksumMismatches: string[] = [];
+    const missingOnDisk: string[] = [];
+    const recoveryGuidance: string[] = [];
     let appliedCount = 0;
 
     for (const file of files) {
@@ -243,7 +274,32 @@ export async function getMigrationStatus(
         failedFiles.push(file.filename);
       } else {
         appliedCount += 1;
+        if (entry.checksum && entry.checksum !== file.checksum) {
+          checksumMismatches.push(file.filename);
+        }
       }
+    }
+
+    for (const [version, entry] of ledgerByVersion.entries()) {
+      if (!diskVersions.has(version)) {
+        missingOnDisk.push(`${version}:${entry.filename}`);
+      }
+    }
+
+    if (failedFiles.length > 0) {
+      recoveryGuidance.push(
+        `Inspect partial DDL state for failed migration(s) [${failedFiles.join(', ')}], take a full database backup, verify affected tables, and resolve the ledger record before retrying.`,
+      );
+    }
+    if (checksumMismatches.length > 0) {
+      recoveryGuidance.push(
+        `Checksum mismatch detected for applied migration(s) [${checksumMismatches.join(', ')}]. Restore the original applied migration file and place schema changes in a new forward-compatible migration.`,
+      );
+    }
+    if (missingOnDisk.length > 0) {
+      recoveryGuidance.push(
+        `Applied migration(s) missing from disk [${missingOnDisk.join(', ')}]. Verify deployment package integrity before running further upgrades.`,
+      );
     }
 
     return {
@@ -253,6 +309,9 @@ export async function getMigrationStatus(
       failedCount: failedFiles.length,
       pendingFiles,
       failedFiles,
+      checksumMismatches,
+      missingOnDisk,
+      recoveryGuidance,
     };
   } finally {
     conn.release();
@@ -271,9 +330,11 @@ export async function runPendingMigrations(dir = MIGRATIONS_DIR): Promise<Migrat
 
   const files = await loadMigrationFiles(dir);
   const conn = await pool.getConnection();
+  const startedAt = Date.now();
   const applied: string[] = [];
   const skipped: string[] = [];
   const logs: string[] = [];
+  const statementCounts: Record<string, number> = {};
   let lockHeld = false;
 
   try {
@@ -308,7 +369,9 @@ export async function runPendingMigrations(dir = MIGRATIONS_DIR): Promise<Migrat
         continue;
       }
 
+      const fileStart = Date.now();
       const statements = splitSqlStatements(migration.sql);
+      statementCounts[migration.filename] = statements.length;
       try {
         for (const stmt of statements) {
           await conn.query(stmt);
@@ -318,9 +381,14 @@ export async function runPendingMigrations(dir = MIGRATIONS_DIR): Promise<Migrat
           [migration.version, migration.filename, migration.checksum, 'applied'],
         );
         applied.push(migration.filename);
-        logs.push(`[APPLIED] ${migration.filename} (${statements.length} statements)`);
+        logs.push(
+          `[APPLIED] ${migration.filename} (${statements.length} statements, ${Date.now() - fileStart}ms)`,
+        );
       } catch (err) {
-        const message = err instanceof Error ? err.message.slice(0, 480) : 'Migration error';
+        const rawMessage = err instanceof Error ? err.message : 'Migration error';
+        const message = rawMessage
+          .replace(/(password|secret|token|key)\s*[:=]\s*['"]?[^\s'"]+/gi, '$1=[REDACTED]')
+          .slice(0, 480);
         await conn.query(
           'INSERT INTO schema_migrations (version, filename, checksum, status, error_message) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), error_message = VALUES(error_message)',
           [migration.version, migration.filename, migration.checksum, 'failed', message],
@@ -334,7 +402,7 @@ export async function runPendingMigrations(dir = MIGRATIONS_DIR): Promise<Migrat
       }
     }
 
-    return { applied, skipped, logs };
+    return { applied, skipped, logs, durationMs: Date.now() - startedAt, statementCounts };
   } finally {
     if (lockHeld) {
       await releaseMigrationLock(conn);

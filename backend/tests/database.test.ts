@@ -17,14 +17,14 @@ import { loadSeedFiles } from '../src/utils/seedRunner.js';
 import { buildCleanInstallSql } from '../src/utils/generateInstallSql.js';
 
 describe('ColorLab Printers — Phase 02 Database Architecture', () => {
-  it('loads all 29 ordered SQL migrations with unique sequential versions', async () => {
+  it('loads all 32 ordered SQL migrations with unique sequential versions', async () => {
     const migrations = await loadMigrationFiles();
-    expect(migrations).toHaveLength(29);
+    expect(migrations).toHaveLength(32);
     expect(migrations[0].version).toBe('0001');
-    expect(migrations[migrations.length - 1].version).toBe('0029');
+    expect(migrations[migrations.length - 1].version).toBe('0032');
 
     const versions = migrations.map((m) => m.version);
-    expect(new Set(versions).size).toBe(29);
+    expect(new Set(versions).size).toBe(32);
   });
 
   it('produces deterministic SHA-256 checksums for migration files', async () => {
@@ -60,9 +60,9 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(statements[1]).toContain('CREATE TABLE example');
   });
 
-  it('loads all 16 essential baseline seeds with repeat-safe SQL', async () => {
+  it('loads all 19 essential baseline seeds with repeat-safe SQL', async () => {
     const seeds = await loadSeedFiles();
-    expect(seeds).toHaveLength(16);
+    expect(seeds).toHaveLength(19);
     for (const seed of seeds) {
       expect(
         seed.sql.includes('ON DUPLICATE KEY UPDATE') || seed.sql.includes('INSERT IGNORE'),
@@ -75,7 +75,7 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     const migrations = await loadMigrationFiles();
     const combinedMigrations = migrations.map((m) => m.sql).join('\n');
     const tableMatches = combinedMigrations.match(/^CREATE TABLE IF NOT EXISTS /gm) ?? [];
-    expect(tableMatches.length).toBe(263);
+    expect(tableMatches.length).toBe(280);
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS media_assets');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_option_rules');
     expect(combinedMigrations).toContain('CREATE TABLE IF NOT EXISTS product_specification_templates');
@@ -266,12 +266,27 @@ describe('ColorLab Printers — Phase 02 Database Architecture', () => {
     expect(phase13Seed).toBeDefined();
     const phase14Seed = seeds.find((s) => s.filename.includes('0015_'));
     expect(phase14Seed).toBeDefined();
-    const phase16_1Seed = seeds[seeds.length - 1];
-    expect(phase16_1Seed.filename).toContain('0016_');
+    const phase16_1Seed = seeds.find((s) => s.filename.includes('0016_'));
+    expect(phase16_1Seed).toBeDefined();
+    expect(phase16_1Seed!.filename).toContain('0016_');
+    const phase18Seed = seeds.find((s) => s.filename.includes('0017_'));
+    expect(phase18Seed).toBeDefined();
+    const phase19Seed = seeds.find((s) => s.filename.includes('0018_'));
+    expect(phase19Seed).toBeDefined();
+    const phase20Seed = seeds[seeds.length - 1];
+    expect(phase20Seed.filename).toContain('0019_');
+    expect(combinedSeeds).toContain("'modules.view'");
+    expect(combinedSeeds).toContain("'modules.activate'");
+    expect(combinedSeeds).toContain("'themes.view'");
+    expect(combinedSeeds).toContain("'themes.switch'");
+    expect(combinedSeeds).toContain("'updates.view'");
+    expect(combinedSeeds).toContain("'updates.core'");
     expect(combinedSeeds).toContain("'seo.view'");
     expect(combinedSeeds).toContain("'seo.manage_redirects'");
     expect(combinedSeeds).toContain("'seo.bulk_edit'");
     expect(combinedSeeds).not.toMatch(/INSERT INTO seo_audit_runs\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO module_registry\b/i);
+    expect(combinedSeeds).not.toMatch(/INSERT INTO theme_registry\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO seo_redirects\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO seo_404_logs\b/i);
     expect(combinedSeeds).not.toMatch(/INSERT INTO inventory_items\b/i);

@@ -151,7 +151,7 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- 4. Phase 11 Document Sequences
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('inventory_item', 'CLP-ITEM-', 2026, 0, 6),
   ('supplier', 'CLP-SUP-', 2026, 0, 6),
   ('purchase_requisition', 'CLP-PRQ-', 2026, 0, 6),
@@ -167,10 +167,9 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('purchase_return', 'CLP-PRT-', 2026, 0, 6),
   ('opening_stock', 'CLP-OPN-', 2026, 0, 6),
   ('finished_goods_receipt', 'CLP-FGR-', 2026, 0, 6),
-  ('quarantine', 'CLP-QRN-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('quarantine', 'CLP-QRN-', 2026, 0, 6);
 
--- 5. Configurable Inventory & Purchase Policy Settings
+-- 5. Configurable Inventory & Purchase Policy Settings (preserves customized values)
 -- Note: inventory_valuation_method explicitly defaults to 'unconfigured' so reports distinguish unconfigured policy vs active weighted_average / fifo
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('inventory', 'inventory_valuation_method', 'unconfigured', 'string', 0),
@@ -193,4 +192,4 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('purchases', 'po_number_prefix', 'CLP-PO-', 'string', 0),
   ('purchases', 'grn_number_prefix', 'CLP-GRN-', 'string', 0),
   ('purchases', 'supplier_return_prefix', 'CLP-PRT-', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);

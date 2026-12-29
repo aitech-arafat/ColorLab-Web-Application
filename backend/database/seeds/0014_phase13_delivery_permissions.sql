@@ -37,11 +37,11 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- 2. Least-privilege Role Grants across existing 11 roles
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.module_key = 'delivery_management'
 WHERE r.role_key IN ('super_admin', 'admin');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (
@@ -55,22 +55,22 @@ WHERE r.role_key = 'manager'
     'delivery.export_reports', 'delivery.view_audit'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'sales_executive'
   AND p.permission_key IN ('delivery.view_all', 'delivery.schedule', 'delivery.record_attempt', 'delivery.manage_returns');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'production_manager'
   AND p.permission_key IN ('delivery.view_all', 'delivery.allocate', 'delivery.create_shipment', 'delivery.dispatch');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'inventory_manager'
   AND p.permission_key IN ('delivery.view_all', 'delivery.allocate', 'delivery.dispatch', 'delivery.manage_returns');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'accountant'
   AND p.permission_key IN (
@@ -79,7 +79,7 @@ WHERE r.role_key = 'accountant'
     'delivery.view_reports', 'delivery.export_reports', 'delivery.view_audit', 'delivery.view_evidence'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'delivery_staff'
   AND p.permission_key IN (
@@ -140,37 +140,37 @@ ON DUPLICATE KEY UPDATE
 
 -- 6. Phase 13 Accounting Event Mappings (reusing Phase 12 COA codes 1010, 1020, 1060, 1100, 5140)
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_collected_courier', 'delivery_management', 'Verified COD Collected by Courier', 'কুরিয়ার কর্তৃক সিওডি সংগ্রহ যাচাই',
-  cod.id, ar.id, NULL, fee.id, 1, 1, NULL, 'Dr 1060 COD Clearing / Cr 1100 Accounts Receivable'
+  cod.id, ar.id, NULL, fee.id, 1, 0, NULL, 'Dr 1060 COD Clearing / Cr 1100 Accounts Receivable'
 FROM accounts cod JOIN accounts ar ON ar.account_code = '1100' JOIN accounts fee ON fee.account_code = '5140'
 WHERE cod.account_code = '1060';
 
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_collected_staff', 'delivery_management', 'Verified COD Collected by Delivery Staff', 'ডেলিভারি কর্মী কর্তৃক সিওডি সংগ্রহ যাচাই',
-  cod.id, ar.id, NULL, cash.id, 1, 1, NULL, 'Dr 1060 Staff/COD Clearing / Cr 1100 Accounts Receivable'
+  cod.id, ar.id, NULL, cash.id, 1, 0, NULL, 'Dr 1060 Staff/COD Clearing / Cr 1100 Accounts Receivable'
 FROM accounts cod JOIN accounts ar ON ar.account_code = '1100' JOIN accounts cash ON cash.account_code = '1010'
 WHERE cod.account_code = '1060';
 
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_staff_handover_posted', 'delivery_management', 'Delivery Staff COD Cash Handover', 'স্টাফ সিওডি ক্যাশ হ্যান্ডওভার',
-  cash.id, cod.id, NULL, NULL, 1, 1, NULL, 'Dr Cash/Bank Payment Account / Cr 1060 COD Clearing'
+  cash.id, cod.id, NULL, NULL, 1, 0, NULL, 'Dr Cash/Bank Payment Account / Cr 1060 COD Clearing'
 FROM accounts cash JOIN accounts cod ON cod.account_code = '1060'
 WHERE cash.account_code = '1010';
 
--- 7. Structural Document Sequences for Phase 13 (Asia/Dhaka year; CLP-PKG- reused from Phase 10)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- 7. Structural Document Sequences for Phase 13 (Asia/Dhaka year; CLP-PKG- reused from Phase 10, preserves custom prefixes)
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('shipment', 'CLP-SHP-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('dispatch', 'CLP-DSP-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('delivery_challan', 'CLP-DCH-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
@@ -180,10 +180,7 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('cod_handover', 'CLP-HND-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('cod_settlement', 'CLP-SET-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('delivery_return', 'CLP-RTN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
-  ('delivery_incident', 'CLP-DIN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6)
-ON DUPLICATE KEY UPDATE
-  prefix = VALUES(prefix),
-  padding_length = VALUES(padding_length);
+  ('delivery_incident', 'CLP-DIN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6);
 
 -- 8. Structural Delivery Policy Settings (honest unconfigured triggers for Phase 14 readiness)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public) VALUES

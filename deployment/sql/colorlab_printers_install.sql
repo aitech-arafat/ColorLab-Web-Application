@@ -6817,6 +6817,492 @@ CREATE TABLE IF NOT EXISTS seo_integration_configs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0029', '0029_phase16_1_seo_management.sql', 'b5d9fa534dd75e28499b220a49d10306e4fd98a3f6e80123d2d4c5f5867ca0c8', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
+-- >>> MIGRATION: 0030_phase18_module_engine.sql (SHA-256: 019c77ba936cc03a939d5d6d405c593b8376b7e590138d237b0168532acb37b5)
+-- 0030_phase18_module_engine.sql
+-- Phase 18 (V2.0): Modular Architecture & Module Engine
+-- Additive upgrade only; preserves all Phases 00-17 tables and production records.
+-- Engine: InnoDB | Charset: utf8mb4_unicode_ci | Timestamps stored in UTC
+
+-- ============================================================================
+-- 1. Authoritative Module Registry
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS module_registry (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  module_id VARCHAR(64) NOT NULL,
+  slug VARCHAR(64) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  display_name_en VARCHAR(160) NOT NULL,
+  display_name_bn VARCHAR(160) NOT NULL,
+  description VARCHAR(500) NULL,
+  author VARCHAR(120) NOT NULL,
+  installed_version VARCHAR(64) NOT NULL,
+  classification ENUM('protected_core', 'required_business', 'optional_business', 'external_extension') NOT NULL DEFAULT 'optional_business',
+  install_source ENUM('builtin', 'filesystem', 'package_upload') NOT NULL DEFAULT 'builtin',
+  lifecycle_state ENUM(
+    'discovered',
+    'installing',
+    'installed',
+    'inactive',
+    'activating',
+    'active',
+    'deactivating',
+    'updating',
+    'uninstalling',
+    'incompatible',
+    'failed',
+    'recovery_required'
+  ) NOT NULL DEFAULT 'inactive',
+  desired_active TINYINT(1) NOT NULL DEFAULT 0,
+  runtime_status ENUM('operational', 'disabled', 'degraded', 'unavailable', 'pending_restart', 'not_installed') NOT NULL DEFAULT 'disabled',
+  compatibility_status ENUM('compatible', 'incompatible', 'warning') NOT NULL DEFAULT 'compatible',
+  dependency_status ENUM('satisfied', 'missing', 'conflict', 'circular') NOT NULL DEFAULT 'satisfied',
+  manifest_checksum CHAR(64) NOT NULL,
+  manifest_json LONGTEXT NOT NULL,
+  pending_restart TINYINT(1) NOT NULL DEFAULT 0,
+  installed_at DATETIME NULL,
+  activated_at DATETIME NULL,
+  deactivated_at DATETIME NULL,
+  last_updated_at DATETIME NULL,
+  last_health_check_at DATETIME NULL,
+  last_health_status ENUM('healthy', 'warning', 'unhealthy', 'unknown') NOT NULL DEFAULT 'unknown',
+  last_error_code VARCHAR(64) NULL,
+  last_error_message VARCHAR(1000) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_module_registry_id (module_id),
+  UNIQUE KEY uq_module_registry_slug (slug),
+  KEY idx_module_registry_state (lifecycle_state, classification),
+  KEY idx_module_registry_runtime (runtime_status, desired_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 2. Namespaced Module Settings (encrypted support for sensitive values)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS module_settings (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  module_id VARCHAR(64) NOT NULL,
+  setting_key VARCHAR(64) NOT NULL,
+  setting_value LONGTEXT NULL,
+  value_type ENUM('boolean', 'number', 'string', 'text', 'select', 'json', 'secret') NOT NULL DEFAULT 'string',
+  is_secret TINYINT(1) NOT NULL DEFAULT 0,
+  is_encrypted TINYINT(1) NOT NULL DEFAULT 0,
+  updated_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_module_settings_key (module_id, setting_key),
+  KEY idx_module_settings_module (module_id),
+  CONSTRAINT fk_module_settings_module FOREIGN KEY (module_id) REFERENCES module_registry (module_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_module_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 3. Namespaced Module Migration Ledger (module_id:version)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS module_migrations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  namespaced_key VARCHAR(160) NOT NULL,
+  module_id VARCHAR(64) NOT NULL,
+  version VARCHAR(64) NOT NULL,
+  filename VARCHAR(200) NOT NULL,
+  checksum CHAR(64) NOT NULL,
+  status ENUM('applied', 'failed') NOT NULL DEFAULT 'applied',
+  execution_ms INT UNSIGNED NULL,
+  error_message VARCHAR(1000) NULL,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_module_migrations_key (namespaced_key),
+  KEY idx_module_migrations_module (module_id, status),
+  CONSTRAINT fk_module_migrations_module FOREIGN KEY (module_id) REFERENCES module_registry (module_id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 4. Namespaced Module Seeder Ledger (module_id:version)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS module_seeders (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  namespaced_key VARCHAR(160) NOT NULL,
+  module_id VARCHAR(64) NOT NULL,
+  version VARCHAR(64) NOT NULL,
+  filename VARCHAR(200) NOT NULL,
+  category ENUM('required_system', 'optional_business', 'demo_dev') NOT NULL DEFAULT 'optional_business',
+  checksum CHAR(64) NOT NULL,
+  status ENUM('applied', 'failed', 'skipped') NOT NULL DEFAULT 'applied',
+  error_message VARCHAR(1000) NULL,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_module_seeders_key (namespaced_key),
+  KEY idx_module_seeders_module (module_id, status),
+  CONSTRAINT fk_module_seeders_module FOREIGN KEY (module_id) REFERENCES module_registry (module_id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 5. Module Lifecycle Audit & Operation Recovery History
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS module_lifecycle_history (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  operation_id CHAR(36) NOT NULL,
+  module_id VARCHAR(64) NOT NULL,
+  operation ENUM('discover', 'install', 'activate', 'deactivate', 'update', 'uninstall', 'recover', 'health_check', 'settings_update') NOT NULL,
+  from_state VARCHAR(32) NULL,
+  to_state VARCHAR(32) NOT NULL,
+  status ENUM('started', 'completed', 'failed', 'rolled_back', 'pending_restart') NOT NULL DEFAULT 'started',
+  progress_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  initiated_by BIGINT UNSIGNED NULL,
+  summary VARCHAR(500) NOT NULL,
+  error_code VARCHAR(64) NULL,
+  error_message VARCHAR(1000) NULL,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_module_lifecycle_op (operation_id),
+  KEY idx_module_lifecycle_module (module_id, started_at),
+  KEY idx_module_lifecycle_status (status, started_at),
+  CONSTRAINT fk_module_lifecycle_actor FOREIGN KEY (initiated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0030', '0030_phase18_module_engine.sql', '019c77ba936cc03a939d5d6d405c593b8376b7e590138d237b0168532acb37b5', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0031_phase19_theme_engine.sql (SHA-256: d60cb89df2761f4a3deb8bfb1c68699129628c7b24d89e04042308683c33450a)
+-- 0031_phase19_theme_engine.sql
+-- Phase 19 (V2.0): WordPress-Inspired Theme Engine & Theme Management
+-- Additive upgrade only; preserves all Phases 00-18 tables and production records.
+-- Engine: InnoDB | Charset: utf8mb4_unicode_ci | Timestamps stored in UTC
+
+-- ============================================================================
+-- 1. Authoritative Theme Registry
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS theme_registry (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  theme_id VARCHAR(64) NOT NULL,
+  slug VARCHAR(64) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  display_name_en VARCHAR(160) NOT NULL,
+  display_name_bn VARCHAR(160) NOT NULL,
+  description VARCHAR(500) NULL,
+  author VARCHAR(120) NOT NULL,
+  installed_version VARCHAR(64) NOT NULL,
+  classification ENUM('protected_fallback', 'standard', 'parent', 'child', 'external_package') NOT NULL DEFAULT 'standard',
+  install_source ENUM('bundled', 'filesystem', 'package_upload') NOT NULL DEFAULT 'bundled',
+  lifecycle_state ENUM(
+    'discovered',
+    'installing',
+    'installed',
+    'inactive',
+    'activating',
+    'active',
+    'deactivating',
+    'updating',
+    'uninstalling',
+    'incompatible',
+    'failed',
+    'recovery_required'
+  ) NOT NULL DEFAULT 'inactive',
+  is_active TINYINT(1) NOT NULL DEFAULT 0,
+  runtime_status ENUM(
+    'serving',
+    'fallback_serving',
+    'standby',
+    'disabled',
+    'degraded',
+    'unavailable',
+    'pending_restart',
+    'pending_rebuild',
+    'not_installed'
+  ) NOT NULL DEFAULT 'standby',
+  compatibility_status ENUM('compatible', 'incompatible', 'warning') NOT NULL DEFAULT 'compatible',
+  parent_theme_id VARCHAR(64) NULL,
+  manifest_checksum CHAR(64) NOT NULL,
+  manifest_json LONGTEXT NOT NULL,
+  pending_restart TINYINT(1) NOT NULL DEFAULT 0,
+  pending_rebuild TINYINT(1) NOT NULL DEFAULT 0,
+  installed_at DATETIME NULL,
+  activated_at DATETIME NULL,
+  deactivated_at DATETIME NULL,
+  last_updated_at DATETIME NULL,
+  last_health_check_at DATETIME NULL,
+  last_health_status ENUM('healthy', 'warning', 'unhealthy', 'unknown') NOT NULL DEFAULT 'unknown',
+  last_error_code VARCHAR(64) NULL,
+  last_error_message VARCHAR(1000) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_theme_registry_id (theme_id),
+  UNIQUE KEY uq_theme_registry_slug (slug),
+  KEY idx_theme_registry_active (is_active, lifecycle_state),
+  KEY idx_theme_registry_parent (parent_theme_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 2. Theme Settings (Strict Separation of Published vs Draft Customizer State)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS theme_settings (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  theme_id VARCHAR(64) NOT NULL,
+  published_json LONGTEXT NOT NULL,
+  draft_json LONGTEXT NULL,
+  settings_version INT UNSIGNED NOT NULL DEFAULT 1,
+  published_at DATETIME NULL,
+  updated_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_theme_settings_theme (theme_id),
+  CONSTRAINT fk_theme_settings_theme FOREIGN KEY (theme_id) REFERENCES theme_registry (theme_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_theme_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 3. Short-Lived Secure Theme Preview Sessions (Stores SHA-256 Token Hash Only)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS theme_preview_sessions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  preview_id CHAR(36) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  theme_id VARCHAR(64) NOT NULL,
+  use_draft_settings TINYINT(1) NOT NULL DEFAULT 1,
+  created_by BIGINT UNSIGNED NULL,
+  expires_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_theme_preview_id (preview_id),
+  UNIQUE KEY uq_theme_preview_hash (token_hash),
+  KEY idx_theme_preview_expiry (expires_at, revoked_at),
+  CONSTRAINT fk_theme_preview_theme FOREIGN KEY (theme_id) REFERENCES theme_registry (theme_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_theme_preview_actor FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 4. Theme Lifecycle Audit & Recovery History
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS theme_lifecycle_history (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  operation_id CHAR(36) NOT NULL,
+  theme_id VARCHAR(64) NOT NULL,
+  operation ENUM(
+    'discover',
+    'install',
+    'activate',
+    'deactivate',
+    'switch',
+    'fallback',
+    'update',
+    'uninstall',
+    'recover',
+    'health_check',
+    'settings_draft',
+    'settings_publish',
+    'settings_reset',
+    'preview_create',
+    'preview_end'
+  ) NOT NULL,
+  from_state VARCHAR(32) NULL,
+  to_state VARCHAR(32) NOT NULL,
+  status ENUM('started', 'completed', 'failed', 'rolled_back', 'pending_restart') NOT NULL DEFAULT 'started',
+  progress_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  initiated_by BIGINT UNSIGNED NULL,
+  summary VARCHAR(500) NOT NULL,
+  error_code VARCHAR(64) NULL,
+  error_message VARCHAR(1000) NULL,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_theme_lifecycle_op (operation_id),
+  KEY idx_theme_lifecycle_theme (theme_id, started_at),
+  KEY idx_theme_lifecycle_status (status, started_at),
+  CONSTRAINT fk_theme_lifecycle_actor FOREIGN KEY (initiated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0031', '0031_phase19_theme_engine.sql', 'd60cb89df2761f4a3deb8bfb1c68699129628c7b24d89e04042308683c33450a', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> MIGRATION: 0032_phase20_update_engine.sql (SHA-256: e383e130e30601c8e50dc31247b8bd416c24f55d6bce0f95cfdad5f1bbee0396)
+-- 0032_phase20_update_engine.sql
+-- Phase 20 (V2.0): Central Update & Release Management persistence schema.
+-- Strictly additive InnoDB utf8mb4_unicode_ci migration.
+-- Preserves all existing business, customer, order, module, and theme tables.
+
+CREATE TABLE IF NOT EXISTS update_providers (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  provider_id VARCHAR(64) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  provider_type ENUM('manual_zip', 'remote_repository') NOT NULL,
+  base_url VARCHAR(500) NULL,
+  allowed_target_types_json JSON NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  trusted_publisher_ids_json JSON NOT NULL,
+  allow_prereleases TINYINT(1) NOT NULL DEFAULT 0,
+  last_checked_at DATETIME NULL,
+  last_check_status ENUM('never', 'ok', 'error', 'unconfigured') NOT NULL DEFAULT 'never',
+  last_check_message VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_update_providers_type_enabled (provider_type, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_trusted_publishers (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  publisher_id VARCHAR(64) NOT NULL,
+  display_name VARCHAR(160) NOT NULL,
+  key_id VARCHAR(120) NOT NULL,
+  public_key_pem TEXT NOT NULL,
+  allowed_target_types_json JSON NOT NULL,
+  allowed_target_ids_json JSON NOT NULL,
+  status ENUM('active', 'rotated', 'revoked') NOT NULL DEFAULT 'active',
+  valid_from DATETIME NOT NULL,
+  valid_until DATETIME NULL,
+  revoked_at DATETIME NULL,
+  notes VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_update_trusted_pub_key (publisher_id, key_id),
+  INDEX idx_update_trusted_pub_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_releases (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  release_id VARCHAR(191) NOT NULL UNIQUE,
+  provider_id VARCHAR(64) NOT NULL,
+  target_type ENUM('core', 'module', 'theme') NOT NULL,
+  target_id VARCHAR(100) NOT NULL,
+  version VARCHAR(64) NOT NULL,
+  release_channel ENUM('stable', 'beta', 'alpha', 'prerelease', 'development') NOT NULL DEFAULT 'stable',
+  severity ENUM('patch', 'minor', 'major', 'security', 'hotfix') NOT NULL DEFAULT 'minor',
+  artifact_status ENUM('available', 'downloaded', 'verified', 'staged', 'installed', 'failed') NOT NULL DEFAULT 'available',
+  checksum_sha256 CHAR(64) NOT NULL,
+  size_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  publisher_id VARCHAR(64) NOT NULL,
+  key_id VARCHAR(120) NOT NULL,
+  signature_verified TINYINT(1) NOT NULL DEFAULT 0,
+  manifest_json JSON NOT NULL,
+  staged_path VARCHAR(500) NULL,
+  discovered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  verified_at DATETIME NULL,
+  installed_at DATETIME NULL,
+  INDEX idx_update_releases_target (target_type, target_id, version),
+  INDEX idx_update_releases_provider (provider_id),
+  INDEX idx_update_releases_status (artifact_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_plans (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  plan_id VARCHAR(64) NOT NULL UNIQUE,
+  plan_hash CHAR(64) NOT NULL,
+  requested_targets_json JSON NOT NULL,
+  steps_json JSON NOT NULL,
+  blockers_json JSON NOT NULL,
+  warnings_json JSON NOT NULL,
+  is_valid TINYINT(1) NOT NULL DEFAULT 0,
+  requires_maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
+  requires_backup TINYINT(1) NOT NULL DEFAULT 1,
+  requires_restart TINYINT(1) NOT NULL DEFAULT 0,
+  requires_rebuild TINYINT(1) NOT NULL DEFAULT 0,
+  has_migrations TINYINT(1) NOT NULL DEFAULT 0,
+  has_seeders TINYINT(1) NOT NULL DEFAULT 0,
+  has_destructive_ddl TINYINT(1) NOT NULL DEFAULT 0,
+  execution_mode ENUM('automatic', 'staged_restart', 'assisted_manual') NOT NULL DEFAULT 'automatic',
+  status ENUM('draft', 'confirmed', 'stale', 'expired', 'executing', 'completed', 'cancelled') NOT NULL DEFAULT 'draft',
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  INDEX idx_update_plans_status (status, expires_at),
+  CONSTRAINT fk_update_plans_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_backup_references (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  backup_id VARCHAR(64) NOT NULL UNIQUE,
+  target_type ENUM('core', 'module', 'theme', 'bulk') NOT NULL,
+  target_id VARCHAR(120) NOT NULL,
+  backup_type ENUM('full_database', 'target_files', 'settings_snapshot', 'manifest_snapshot', 'schema_ledger_snapshot', 'manual_verified') NOT NULL,
+  storage_path VARCHAR(500) NOT NULL,
+  size_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  checksum_sha256 CHAR(64) NOT NULL,
+  verified TINYINT(1) NOT NULL DEFAULT 0,
+  full_database_backup_verified TINYINT(1) NOT NULL DEFAULT 0,
+  notes VARCHAR(500) NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_update_backups_target (target_type, target_id),
+  CONSTRAINT fk_update_backups_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_operations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  operation_id VARCHAR(64) NOT NULL UNIQUE,
+  plan_id VARCHAR(64) NULL,
+  target_type ENUM('core', 'module', 'theme', 'bulk') NOT NULL,
+  target_id VARCHAR(120) NOT NULL,
+  from_version VARCHAR(64) NULL,
+  to_version VARCHAR(64) NULL,
+  state ENUM(
+    'discovered', 'checked', 'downloading', 'downloaded', 'validating', 'validated',
+    'awaiting_confirmation', 'backing_up', 'backup_verified', 'maintenance_enabled',
+    'staging', 'installing', 'migrating', 'seeding', 'restarting', 'verifying',
+    'completed', 'failed', 'rolling_back', 'rolled_back', 'recovery_required'
+  ) NOT NULL DEFAULT 'discovered',
+  progress_pct TINYINT UNSIGNED NULL,
+  progress_message VARCHAR(500) NOT NULL DEFAULT '',
+  execution_mode ENUM('automatic', 'staged_restart', 'assisted_manual') NOT NULL DEFAULT 'automatic',
+  backup_id VARCHAR(64) NULL,
+  maintenance_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  restart_required TINYINT(1) NOT NULL DEFAULT 0,
+  restart_detected TINYINT(1) NOT NULL DEFAULT 0,
+  recovery_outcome ENUM('not_needed', 'auto_rolled_back', 'partial_rollback_db_manual', 'manual_recovery_required', 'recovered_manually') NOT NULL DEFAULT 'not_needed',
+  initiated_by BIGINT UNSIGNED NULL,
+  error_code VARCHAR(80) NULL,
+  error_message VARCHAR(500) NULL,
+  rollback_guidance_json JSON NOT NULL,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  completed_at DATETIME NULL,
+  INDEX idx_update_ops_state (state),
+  INDEX idx_update_ops_target (target_type, target_id),
+  INDEX idx_update_ops_started (started_at),
+  CONSTRAINT fk_update_ops_initiated_by FOREIGN KEY (initiated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_operation_steps (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  step_id VARCHAR(64) NOT NULL UNIQUE,
+  operation_id VARCHAR(64) NOT NULL,
+  step_order INT UNSIGNED NOT NULL,
+  target_type ENUM('core', 'module', 'theme') NOT NULL,
+  target_id VARCHAR(120) NOT NULL,
+  from_version VARCHAR(64) NULL,
+  to_version VARCHAR(64) NULL,
+  phase VARCHAR(80) NOT NULL,
+  status ENUM('pending', 'in_progress', 'completed', 'skipped', 'failed', 'rolled_back') NOT NULL DEFAULT 'pending',
+  message VARCHAR(500) NOT NULL DEFAULT '',
+  started_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  error_code VARCHAR(80) NULL,
+  error_message VARCHAR(500) NULL,
+  INDEX idx_update_op_steps_op (operation_id, step_order),
+  CONSTRAINT fk_update_op_steps_operation FOREIGN KEY (operation_id) REFERENCES update_operations (operation_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS update_recovery_records (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  recovery_id VARCHAR(64) NOT NULL UNIQUE,
+  operation_id VARCHAR(64) NOT NULL,
+  target_type ENUM('core', 'module', 'theme', 'bulk') NOT NULL,
+  target_id VARCHAR(120) NOT NULL,
+  outcome ENUM('not_needed', 'auto_rolled_back', 'partial_rollback_db_manual', 'manual_recovery_required', 'recovered_manually') NOT NULL DEFAULT 'manual_recovery_required',
+  file_rollback_succeeded TINYINT(1) NOT NULL DEFAULT 0,
+  database_rollback_available TINYINT(1) NOT NULL DEFAULT 0,
+  affected_migrations_json JSON NOT NULL,
+  manual_steps_json JSON NOT NULL,
+  resolved TINYINT(1) NOT NULL DEFAULT 0,
+  resolved_by BIGINT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  resolution_notes VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_update_recovery_resolved (resolved, created_at),
+  CONSTRAINT fk_update_recovery_operation FOREIGN KEY (operation_id) REFERENCES update_operations (operation_id) ON DELETE CASCADE,
+  CONSTRAINT fk_update_recovery_resolved_by FOREIGN KEY (resolved_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_migrations (version, filename, checksum, status) VALUES ('0032', '0032_phase20_update_engine.sql', 'e383e130e30601c8e50dc31247b8bd416c24f55d6bce0f95cfdad5f1bbee0396', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
 -- >>> ESSENTIAL SEED: 0001_roles_and_permissions.sql (SHA-256: 35733b2a20554c855732cb010eaa3e6b80882157e7ff34b2c47f8784d2444831)
 -- 0001_roles_and_permissions.sql
 -- Essential Baseline Seeder: 11 Predefined Roles, Permissions & Role-Permission Mappings
@@ -7125,7 +7611,7 @@ ON DUPLICATE KEY UPDATE
   method_type = VALUES(method_type);
 INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0003', '0003_catalog_units_and_payments.sql', 'e9a89a63dfd7bd7cb093005430ad35f46509c3a75945c3b5a19058da26407934', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0004_chart_of_accounts_and_settings.sql (SHA-256: f22760dab7a6b7d38288ed77ec1062e4085813bfe73319a95b3e74ecbef93ec5)
+-- >>> ESSENTIAL SEED: 0004_chart_of_accounts_and_settings.sql (SHA-256: 88ebf1f12961d9985ebaf06aae2395c8f4b6c708f2fb5733adaa837727a39e11)
 -- 0004_chart_of_accounts_and_settings.sql
 -- Essential Baseline Seeder: Proposed Configurable Chart of Accounts, Expense Categories, Localization, Currency, Sequences & Settings
 -- Note: Account codes and expense categories are configurable proposed baseline defaults with 0.00 balances.
@@ -7246,11 +7732,10 @@ INSERT INTO currency_settings (currency_code, currency_name, symbol, decimal_pla
   ('BDT', 'Bangladeshi Taka', '৳', 2, 1)
 ON DUPLICATE KEY UPDATE currency_name = VALUES(currency_name), symbol = VALUES(symbol);
 
-INSERT INTO invoice_settings (id, invoice_prefix, footer_note_en, footer_note_bn, show_business_logo, default_due_days) VALUES
-  (1, 'INV-', 'Thank you for printing with ColorLab Printers.', 'ColorLab Printers-এর সাথে থাকার জন্য ধন্যবাদ।', 1, 0)
-ON DUPLICATE KEY UPDATE invoice_prefix = VALUES(invoice_prefix);
+INSERT IGNORE INTO invoice_settings (id, invoice_prefix, footer_note_en, footer_note_bn, show_business_logo, default_due_days) VALUES
+  (1, 'INV-', 'Thank you for printing with ColorLab Printers.', 'ColorLab Printers-এর সাথে থাকার জন্য ধন্যবাদ।', 1, 0);
 
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('order', 'ORD-', 2026, 0, 6),
   ('quote', 'QT-', 2026, 0, 6),
   ('invoice', 'INV-', 2026, 0, 6),
@@ -7262,8 +7747,7 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('shipment', 'SHP-', 2026, 0, 6),
   ('stock_movement', 'STK-', 2026, 0, 6),
   ('expense', 'EXP-', 2026, 0, 6),
-  ('income', 'INC-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('income', 'INC-', 2026, 0, 6);
 
 INSERT INTO feature_flags (flag_key, is_enabled, description) VALUES
   ('guest_checkout_enabled', 0, 'Allow guest checkout when explicitly enabled by administrator'),
@@ -7282,14 +7766,13 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('localization', 'currency_symbol', '৳', 'string', 1),
   ('localization', 'default_timezone', 'Asia/Dhaka', 'string', 1),
   ('localization', 'storage_timezone', 'UTC', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
 
-INSERT INTO system_info (info_key, info_value) VALUES
+INSERT IGNORE INTO system_info (info_key, info_value) VALUES
   ('app_name', 'ColorLab Printers'),
-  ('schema_version', '0017'),
-  ('blueprint_phase', 'Phase 02')
-ON DUPLICATE KEY UPDATE info_value = VALUES(info_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0004', '0004_chart_of_accounts_and_settings.sql', 'f22760dab7a6b7d38288ed77ec1062e4085813bfe73319a95b3e74ecbef93ec5', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+  ('schema_version', '0029'),
+  ('blueprint_phase', 'Phase 16');
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0004', '0004_chart_of_accounts_and_settings.sql', '88ebf1f12961d9985ebaf06aae2395c8f4b6c708f2fb5733adaa837727a39e11', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
 -- >>> ESSENTIAL SEED: 0005_granular_permissions.sql (SHA-256: d3d5bf035a2b4f592255bebfe09944b9d1b1a05b4c83125b0870b4860689783f)
 -- 0005_granular_permissions.sql
@@ -7525,7 +8008,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'customer';
 INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0005', '0005_granular_permissions.sql', 'd3d5bf035a2b4f592255bebfe09944b9d1b1a05b4c83125b0870b4860689783f', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0006_catalog_permissions_and_materials.sql (SHA-256: fda84f7f7b96c5789897eb03ef9e7c363860956c25b1d187cea69de4aa0afabb)
+-- >>> ESSENTIAL SEED: 0006_catalog_permissions_and_materials.sql (SHA-256: 0c89586f2c95e206f07d332284902510a2b6bd206ce942a101518ee7dcf3be68)
 -- 0006_catalog_permissions_and_materials.sql
 -- Phase 05: Granular Product & Category Permissions + Reusable Printing Configuration Definitions
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake products or prices.
@@ -7596,8 +8079,7 @@ ON DUPLICATE KEY UPDATE
   label_bn = VALUES(label_bn),
   placeholder_en = VALUES(placeholder_en),
   placeholder_bn = VALUES(placeholder_bn),
-  sort_order = VALUES(sort_order),
-  is_active = VALUES(is_active);
+  sort_order = VALUES(sort_order);
 
 -- Reusable Printing Paper Types (Configuration Definitions Only — Zero Fake Rates)
 INSERT INTO paper_types (code, name_en, name_bn, description, is_active) VALUES
@@ -7611,8 +8093,7 @@ INSERT INTO paper_types (code, name_en, name_bn, description, is_active) VALUES
 ON DUPLICATE KEY UPDATE
   name_en = VALUES(name_en),
   name_bn = VALUES(name_bn),
-  description = VALUES(description),
-  is_active = VALUES(is_active);
+  description = VALUES(description);
 
 -- Reusable Printing Finishing Options (Configuration Definitions Only — Zero Fake Rates)
 INSERT INTO finishing_options (code, category, name_en, name_bn, is_active) VALUES
@@ -7631,9 +8112,8 @@ INSERT INTO finishing_options (code, category, name_en, name_bn, is_active) VALU
 ON DUPLICATE KEY UPDATE
   category = VALUES(category),
   name_en = VALUES(name_en),
-  name_bn = VALUES(name_bn),
-  is_active = VALUES(is_active);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0006', '0006_catalog_permissions_and_materials.sql', 'fda84f7f7b96c5789897eb03ef9e7c363860956c25b1d187cea69de4aa0afabb', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+  name_bn = VALUES(name_bn);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0006', '0006_catalog_permissions_and_materials.sql', '0c89586f2c95e206f07d332284902510a2b6bd206ce942a101518ee7dcf3be68', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
 -- >>> ESSENTIAL SEED: 0007_pricing_permissions.sql (SHA-256: ead74c07a4a08cbf0956d56ba6289ab5cebda0497ec84fce6186d633cefc5200)
 -- 0007_pricing_permissions.sql
@@ -7700,7 +8180,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'production_manager';
 INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0007', '0007_pricing_permissions.sql', 'ead74c07a4a08cbf0956d56ba6289ab5cebda0497ec84fce6186d633cefc5200', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0008_phase07_permissions.sql (SHA-256: 34785dcca395ed09e05b4f657baba6a70a7c46aac2d320d4b048c8c7e5f39fa1)
+-- >>> ESSENTIAL SEED: 0008_phase07_permissions.sql (SHA-256: ed8eab00b5be30554a63146324e0e965f763694a43aa1f571080f44ceab36f36)
 -- 0008_phase07_permissions.sql
 -- Phase 07: Granular Order Management, Quotation & Coupon Permissions + Configurable Sequence Prefixes
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake orders, quotes, coupons, or customers.
@@ -7773,11 +8253,10 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
   'orders.cancel_request', 'quotations.view_own', 'quotations.create', 'quotations.convert'
 ) WHERE r.role_key = 'customer';
 
--- Update configurable sequence prefixes to ColorLab standard (CLP-ORD- / CLP-QTN-)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- Seed configurable sequence prefixes to ColorLab standard (CLP-ORD- / CLP-QTN-) without overwriting custom prefixes
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('order', 'CLP-ORD-', 2026, 0, 6),
-  ('quote', 'CLP-QTN-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('quote', 'CLP-QTN-', 2026, 0, 6);
 
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('orders', 'order_number_prefix', 'CLP-ORD-', 'string', 0),
@@ -7786,10 +8265,10 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('orders', 'quote_default_validity_days', '15', 'number', 0),
   ('orders', 'default_advance_payment_type', 'none', 'string', 1),
   ('orders', 'default_advance_payment_value', '0.00', 'number', 1)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0008', '0008_phase07_permissions.sql', '34785dcca395ed09e05b4f657baba6a70a7c46aac2d320d4b048c8c7e5f39fa1', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0008', '0008_phase07_permissions.sql', 'ed8eab00b5be30554a63146324e0e965f763694a43aa1f571080f44ceab36f36', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0009_phase08_artwork_permissions.sql (SHA-256: a7ae8c8844eff2e76793ba87282181b6870a1666e24e873d196709dc0db57fc9)
+-- >>> ESSENTIAL SEED: 0009_phase08_artwork_permissions.sql (SHA-256: 100eb668957960edb34b3db0bb1197181450aafe0525189bea7ce8fe97d8e455)
 -- 0009_phase08_artwork_permissions.sql
 -- Phase 08: Granular Artwork Management, Design Request, Prepress & Production Release Permissions
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake artwork requests, files, designers, or approvals.
@@ -7851,11 +8330,10 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'production_manager';
 
 -- Artwork sequence key (CLP-ART-)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
-  ('artwork', 'CLP-ART-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('artwork', 'CLP-ART-', 2026, 0, 6);
 
--- Configurable Phase 08 artwork settings
+-- Configurable Phase 08 artwork settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('artwork', 'artwork_number_prefix', 'CLP-ART-', 'string', 0),
   ('artwork', 'artwork_max_file_bytes', '26214400', 'number', 1),
@@ -7865,10 +8343,10 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('artwork', 'artwork_default_included_revisions', '2', 'number', 1),
   ('artwork', 'artwork_temp_upload_ttl_hours', '24', 'number', 0),
   ('artwork', 'artwork_approval_statement_version', 'v1.0', 'string', 1)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0009', '0009_phase08_artwork_permissions.sql', 'a7ae8c8844eff2e76793ba87282181b6870a1666e24e873d196709dc0db57fc9', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0009', '0009_phase08_artwork_permissions.sql', '100eb668957960edb34b3db0bb1197181450aafe0525189bea7ce8fe97d8e455', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0010_phase09_erp_crm_permissions.sql (SHA-256: ec422872017f01c9ef4b5fb157782363962b33c3a4b143b6cd1ef4556ee79b89)
+-- >>> ESSENTIAL SEED: 0010_phase09_erp_crm_permissions.sql (SHA-256: e88704e68fe7df5138e9353da7bc9983498f554039915b789b595d0d35de78e7)
 -- 0010_phase09_erp_crm_permissions.sql
 -- Phase 09: Admin ERP Dashboard, Customer Management, CRM Permissions & Configurable Classifications
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake customers, orders, inquiries, or follow-ups.
@@ -7978,23 +8456,22 @@ ON DUPLICATE KEY UPDATE
   base_type = VALUES(base_type);
 
 -- Document sequence keys for customer codes, inquiries & service issues
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('customer', 'CLP-CUS-', 2026, 0, 6),
   ('inquiry', 'CLP-INQ-', 2026, 0, 6),
-  ('service_issue', 'CLP-TKT-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('service_issue', 'CLP-TKT-', 2026, 0, 6);
 
--- Configurable Phase 09 ERP & Customer Management settings
+-- Configurable Phase 09 ERP & Customer Management settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('customers', 'customer_code_prefix', 'CLP-CUS-', 'string', 0),
   ('customers', 'inquiry_number_prefix', 'CLP-INQ-', 'string', 0),
   ('customers', 'service_issue_prefix', 'CLP-TKT-', 'string', 0),
   ('customers', 'customer_document_max_bytes', '10485760', 'number', 0),
   ('customers', 'customer_import_max_rows', '500', 'number', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0010', '0010_phase09_erp_crm_permissions.sql', 'ec422872017f01c9ef4b5fb157782363962b33c3a4b143b6cd1ef4556ee79b89', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0010', '0010_phase09_erp_crm_permissions.sql', 'e88704e68fe7df5138e9353da7bc9983498f554039915b789b595d0d35de78e7', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0011_phase10_production_permissions.sql (SHA-256: 09e399ad2b611f3ccad737021edcb5d044f1383fe9f8125cd3122bfc2a6606be)
+-- >>> ESSENTIAL SEED: 0011_phase10_production_permissions.sql (SHA-256: 2eb8231e725cab48a955509d897e8db989a17d49b57b06a860a4de760f3ca574)
 -- 0011_phase10_production_permissions.sql
 -- Phase 10: Commercial Printing Production Management, Job Cards, Scheduling & Quality Control Permissions & Reference Templates
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake production jobs, machines, orders, or inspections.
@@ -8076,16 +8553,15 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'accountant';
 
 -- Document sequence keys for Phase 10 Production documents
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('production_job', 'CLP-JOB-', 2026, 0, 6),
   ('job_card', 'CLP-JC-', 2026, 0, 6),
   ('qc_inspection', 'CLP-QC-', 2026, 0, 6),
   ('rework', 'CLP-RWK-', 2026, 0, 6),
   ('reprint', 'CLP-RPR-', 2026, 0, 6),
-  ('production_package', 'CLP-PKG-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('production_package', 'CLP-PKG-', 2026, 0, 6);
 
--- Configurable Phase 10 Production & Quality Control Settings
+-- Configurable Phase 10 Production & Quality Control Settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('production', 'production_job_prefix', 'CLP-JOB-', 'string', 0),
   ('production', 'job_card_prefix', 'CLP-JC-', 'string', 0),
@@ -8097,7 +8573,7 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('production', 'shop_operating_end_hour', '21:00', 'string', 0),
   ('production', 'qc_evidence_max_bytes', '10485760', 'number', 0),
   ('production', 'max_overproduction_percent', '0', 'number', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
 
 -- Reference Product-Specific Routing & QC Checklist Templates (pure blueprint templates, zero fake jobs)
 INSERT INTO production_routing_templates (
@@ -8194,11 +8670,10 @@ ON DUPLICATE KEY UPDATE
   name_en = VALUES(name_en),
   name_bn = VALUES(name_bn),
   operations_json = VALUES(operations_json),
-  qc_checklist_json = VALUES(qc_checklist_json),
-  is_active = VALUES(is_active);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0011', '0011_phase10_production_permissions.sql', '09e399ad2b611f3ccad737021edcb5d044f1383fe9f8125cd3122bfc2a6606be', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+  qc_checklist_json = VALUES(qc_checklist_json);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0011', '0011_phase10_production_permissions.sql', '2eb8231e725cab48a955509d897e8db989a17d49b57b06a860a4de760f3ca574', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0012_phase11_inventory_purchase_permissions.sql (SHA-256: 747d2475d61d5b62fbdd83077ba51b70f9596268754218d6b231691001e46135)
+-- >>> ESSENTIAL SEED: 0012_phase11_inventory_purchase_permissions.sql (SHA-256: aa18203b72e4dbc1d30901e97cc709dd6b48e290cec8d8abf10d9343e231a608)
 -- 0012_phase11_inventory_purchase_permissions.sql
 -- Phase 11: Inventory, Warehouse, Supplier & Purchase Granular Permissions, Units, Taxonomies & Document Sequences
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE). Zero fake inventory items, opening stock, suppliers, or POs.
@@ -8352,7 +8827,7 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- 4. Phase 11 Document Sequences
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('inventory_item', 'CLP-ITEM-', 2026, 0, 6),
   ('supplier', 'CLP-SUP-', 2026, 0, 6),
   ('purchase_requisition', 'CLP-PRQ-', 2026, 0, 6),
@@ -8368,10 +8843,9 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('purchase_return', 'CLP-PRT-', 2026, 0, 6),
   ('opening_stock', 'CLP-OPN-', 2026, 0, 6),
   ('finished_goods_receipt', 'CLP-FGR-', 2026, 0, 6),
-  ('quarantine', 'CLP-QRN-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('quarantine', 'CLP-QRN-', 2026, 0, 6);
 
--- 5. Configurable Inventory & Purchase Policy Settings
+-- 5. Configurable Inventory & Purchase Policy Settings (preserves customized values)
 -- Note: inventory_valuation_method explicitly defaults to 'unconfigured' so reports distinguish unconfigured policy vs active weighted_average / fifo
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('inventory', 'inventory_valuation_method', 'unconfigured', 'string', 0),
@@ -8394,10 +8868,10 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('purchases', 'po_number_prefix', 'CLP-PO-', 'string', 0),
   ('purchases', 'grn_number_prefix', 'CLP-GRN-', 'string', 0),
   ('purchases', 'supplier_return_prefix', 'CLP-PRT-', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0012', '0012_phase11_inventory_purchase_permissions.sql', '747d2475d61d5b62fbdd83077ba51b70f9596268754218d6b231691001e46135', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0012', '0012_phase11_inventory_purchase_permissions.sql', 'aa18203b72e4dbc1d30901e97cc709dd6b48e290cec8d8abf10d9343e231a608', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0013_phase12_accounting_permissions.sql (SHA-256: 732e2c460c32265d2d24423b01ec8cd3a1a0c04e3c3e18902e2b78bd89516224)
+-- >>> ESSENTIAL SEED: 0013_phase12_accounting_permissions.sql (SHA-256: 293fdd7398cf9935b4eafb60bc3db5ec8cbd0c21218cb6a3d447642e3a18f83a)
 -- 0013_phase12_accounting_permissions.sql
 -- Phase 12: Payment Management, Double-Entry Accounting, Financial Reports, Configurable COA, Event Mappings & Sequences
 -- Repeat-safe (ON DUPLICATE KEY UPDATE / INSERT IGNORE).
@@ -8828,8 +9302,8 @@ SELECT 'cod_settlement_received', 'delivery_management', 'COD Collection & Couri
 FROM accounts c JOIN accounts cod ON cod.account_code = '1060' JOIN accounts fee ON fee.account_code = '5140' WHERE c.account_code = '1020'
 ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_bn = VALUES(name_bn);
 
--- 7. Phase 12 Document Sequences (CLP-* standard)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- 7. Phase 12 Document Sequences (CLP-* standard, preserves customized prefixes)
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('invoice', 'CLP-INV-', 2026, 0, 6),
   ('proforma_invoice', 'CLP-PI-', 2026, 0, 6),
   ('payment_receipt', 'CLP-RCP-', 2026, 0, 6),
@@ -8846,10 +9320,9 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('purchase_payment', 'CLP-PPY-', 2026, 0, 6),
   ('opening_balance', 'CLP-OB-', 2026, 0, 6),
   ('cash_register', 'CLP-REG-', 2026, 0, 6),
-  ('bank_reconciliation', 'CLP-REC-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('bank_reconciliation', 'CLP-REC-', 2026, 0, 6);
 
--- 8. Honest Configurable Accounting & Financial Policies (no fabricated rates or tax IDs)
+-- 8. Honest Configurable Accounting & Financial Policies (no fabricated rates or tax IDs; preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('accounting', 'fiscal_year_start_month', '7', 'number', 0),
   ('accounting', 'revenue_recognition_trigger', 'on_invoice_issue', 'string', 0),
@@ -8878,10 +9351,10 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('accounting', 'opening_balance_prefix', 'CLP-OB-', 'string', 0),
   ('accounting', 'cash_register_prefix', 'CLP-REG-', 'string', 0),
   ('accounting', 'bank_reconciliation_prefix', 'CLP-REC-', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0013', '0013_phase12_accounting_permissions.sql', '732e2c460c32265d2d24423b01ec8cd3a1a0c04e3c3e18902e2b78bd89516224', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0013', '0013_phase12_accounting_permissions.sql', '293fdd7398cf9935b4eafb60bc3db5ec8cbd0c21218cb6a3d447642e3a18f83a', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0014_phase13_delivery_permissions.sql (SHA-256: 95fd0ad452d13d637cdbbf2b2a330cbdbbae7db63d2bc54ce9abd67ed89f8d55)
+-- >>> ESSENTIAL SEED: 0014_phase13_delivery_permissions.sql (SHA-256: 6c5c9c4e4b73eb9fae84c1e1e442248407e9be0b5bfec303db46f91636473869)
 -- 0014_phase13_delivery_permissions.sql
 -- Phase 13 Structural Baseline Seeder: Delivery Granular Permissions, Role Grants,
 -- Bilingual Delivery Methods, Failure Reasons, Unconfigured BD Courier Provider Options,
@@ -8921,11 +9394,11 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- 2. Least-privilege Role Grants across existing 11 roles
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.module_key = 'delivery_management'
 WHERE r.role_key IN ('super_admin', 'admin');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (
@@ -8939,22 +9412,22 @@ WHERE r.role_key = 'manager'
     'delivery.export_reports', 'delivery.view_audit'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'sales_executive'
   AND p.permission_key IN ('delivery.view_all', 'delivery.schedule', 'delivery.record_attempt', 'delivery.manage_returns');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'production_manager'
   AND p.permission_key IN ('delivery.view_all', 'delivery.allocate', 'delivery.create_shipment', 'delivery.dispatch');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'inventory_manager'
   AND p.permission_key IN ('delivery.view_all', 'delivery.allocate', 'delivery.dispatch', 'delivery.manage_returns');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'accountant'
   AND p.permission_key IN (
@@ -8963,7 +9436,7 @@ WHERE r.role_key = 'accountant'
     'delivery.view_reports', 'delivery.export_reports', 'delivery.view_audit', 'delivery.view_evidence'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'delivery_staff'
   AND p.permission_key IN (
@@ -9024,37 +9497,37 @@ ON DUPLICATE KEY UPDATE
 
 -- 6. Phase 13 Accounting Event Mappings (reusing Phase 12 COA codes 1010, 1020, 1060, 1100, 5140)
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_collected_courier', 'delivery_management', 'Verified COD Collected by Courier', 'কুরিয়ার কর্তৃক সিওডি সংগ্রহ যাচাই',
-  cod.id, ar.id, NULL, fee.id, 1, 1, NULL, 'Dr 1060 COD Clearing / Cr 1100 Accounts Receivable'
+  cod.id, ar.id, NULL, fee.id, 1, 0, NULL, 'Dr 1060 COD Clearing / Cr 1100 Accounts Receivable'
 FROM accounts cod JOIN accounts ar ON ar.account_code = '1100' JOIN accounts fee ON fee.account_code = '5140'
 WHERE cod.account_code = '1060';
 
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_collected_staff', 'delivery_management', 'Verified COD Collected by Delivery Staff', 'ডেলিভারি কর্মী কর্তৃক সিওডি সংগ্রহ যাচাই',
-  cod.id, ar.id, NULL, cash.id, 1, 1, NULL, 'Dr 1060 Staff/COD Clearing / Cr 1100 Accounts Receivable'
+  cod.id, ar.id, NULL, cash.id, 1, 0, NULL, 'Dr 1060 Staff/COD Clearing / Cr 1100 Accounts Receivable'
 FROM accounts cod JOIN accounts ar ON ar.account_code = '1100' JOIN accounts cash ON cash.account_code = '1010'
 WHERE cod.account_code = '1060';
 
 INSERT IGNORE INTO accounting_event_mappings (
-  event_key, source_module, event_name_en, event_name_bn,
-  debit_account_id, credit_account_id, secondary_account_id, clearing_account_id,
-  is_active, auto_post, valuation_policy_required, notes
+  event_key, module_key, name_en, name_bn,
+  debit_account_id, credit_account_id, tax_account_id, clearing_account_id,
+  is_auto_post_enabled, requires_policy_config, policy_setting_key, notes
 )
 SELECT 'cod_staff_handover_posted', 'delivery_management', 'Delivery Staff COD Cash Handover', 'স্টাফ সিওডি ক্যাশ হ্যান্ডওভার',
-  cash.id, cod.id, NULL, NULL, 1, 1, NULL, 'Dr Cash/Bank Payment Account / Cr 1060 COD Clearing'
+  cash.id, cod.id, NULL, NULL, 1, 0, NULL, 'Dr Cash/Bank Payment Account / Cr 1060 COD Clearing'
 FROM accounts cash JOIN accounts cod ON cod.account_code = '1060'
 WHERE cash.account_code = '1010';
 
--- 7. Structural Document Sequences for Phase 13 (Asia/Dhaka year; CLP-PKG- reused from Phase 10)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- 7. Structural Document Sequences for Phase 13 (Asia/Dhaka year; CLP-PKG- reused from Phase 10, preserves custom prefixes)
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('shipment', 'CLP-SHP-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('dispatch', 'CLP-DSP-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('delivery_challan', 'CLP-DCH-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
@@ -9064,10 +9537,7 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('cod_handover', 'CLP-HND-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('cod_settlement', 'CLP-SET-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
   ('delivery_return', 'CLP-RTN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6),
-  ('delivery_incident', 'CLP-DIN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6)
-ON DUPLICATE KEY UPDATE
-  prefix = VALUES(prefix),
-  padding_length = VALUES(padding_length);
+  ('delivery_incident', 'CLP-DIN-', YEAR(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), 0, 6);
 
 -- 8. Structural Delivery Policy Settings (honest unconfigured triggers for Phase 14 readiness)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public) VALUES
@@ -9090,9 +9560,9 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, des
 ON DUPLICATE KEY UPDATE
   setting_group = VALUES(setting_group),
   description = VALUES(description);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0014', '0014_phase13_delivery_permissions.sql', '95fd0ad452d13d637cdbbf2b2a330cbdbbae7db63d2bc54ce9abd67ed89f8d55', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0014', '0014_phase13_delivery_permissions.sql', '6c5c9c4e4b73eb9fae84c1e1e442248407e9be0b5bfec303db46f91636473869', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0015_phase14_permissions_and_defaults.sql (SHA-256: 90035034e4eadb9e867802e412b67c7c568aae06ffe07209689b5239c0157ea2)
+-- >>> ESSENTIAL SEED: 0015_phase14_permissions_and_defaults.sql (SHA-256: 8f4f1377a0e771d49c9f42e4ddb45ce193486015e1514f96146bc43fad02978e)
 -- 0015_phase14_permissions_and_defaults.sql
 -- Phase 14 Structural Baseline Seeder: Granular Permissions, Role Grants,
 -- Notification Event Registry across all 18 modules, Bilingual Default Templates,
@@ -9139,12 +9609,12 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- Least-privilege Role Grants across existing 11 roles
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'super_admin'
   AND p.module_key IN ('notification_management', 'reports', 'system_settings');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'admin'
   AND p.permission_key IN (
@@ -9161,7 +9631,7 @@ WHERE r.role_key = 'admin'
     'settings.manage_backups', 'settings.manage_integrations'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (
@@ -9172,22 +9642,22 @@ WHERE r.role_key = 'manager'
     'settings.view', 'settings.view_health'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'sales_executive'
   AND p.permission_key IN ('reports.view_sales', 'reports.view_customers', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'production_manager'
   AND p.permission_key IN ('reports.view_production', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'inventory_manager'
   AND p.permission_key IN ('reports.view_inventory', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'accountant'
   AND p.permission_key IN ('reports.view_executive', 'reports.view_sales', 'reports.view_delivery', 'reports.view_exports', 'reports.manage_saved');
@@ -9446,15 +9916,15 @@ INSERT INTO feature_flags (flag_key, is_enabled, description) VALUES
 ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
--- Update system_info version metadata cleanly
+-- Update system_info version metadata without regressing newer upgrades
 INSERT INTO system_info (info_key, info_value) VALUES
-  ('schema_version', '0028'),
-  ('blueprint_phase', 'Phase 14')
+  ('schema_version', '0029'),
+  ('blueprint_phase', 'Phase 16')
 ON DUPLICATE KEY UPDATE
   info_value = VALUES(info_value);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0015', '0015_phase14_permissions_and_defaults.sql', '90035034e4eadb9e867802e412b67c7c568aae06ffe07209689b5239c0157ea2', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0015', '0015_phase14_permissions_and_defaults.sql', '8f4f1377a0e771d49c9f42e4ddb45ce193486015e1514f96146bc43fad02978e', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
 
--- >>> ESSENTIAL SEED: 0016_phase16_1_seo_permissions_and_defaults.sql (SHA-256: 4fbc758cec34674283a2e8df77b805f26a54cb338efc82fd2f421c7de9723c31)
+-- >>> ESSENTIAL SEED: 0016_phase16_1_seo_permissions_and_defaults.sql (SHA-256: 5ccb7734ce821f902f195d2ce0c80bb1621fe145330c7fdcb0527745fa85c1a3)
 -- 0016_phase16_1_seo_permissions_and_defaults.sql
 -- Phase 16.1 Structural Baseline Seeder: 13 Granular SEO Permissions, Role Grants,
 -- Safe Global SEO Settings Defaults, Initial Bilingual Public Page SEO Records,
@@ -9485,12 +9955,12 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- Role Grants: Super Admin & Admin get full SEO control; Manager gets read/metadata/audit/redirects
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key IN ('super_admin', 'admin')
   AND p.permission_key LIKE 'seo.%';
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (
@@ -9552,4 +10022,179 @@ INSERT INTO seo_integration_configs (provider_key, is_enabled, connection_status
   ('google_analytics_4', 0, 'not_connected', NULL, 'gtag_id')
 ON DUPLICATE KEY UPDATE
   provider_key = VALUES(provider_key);
-INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0016', '0016_phase16_1_seo_permissions_and_defaults.sql', '4fbc758cec34674283a2e8df77b805f26a54cb338efc82fd2f421c7de9723c31', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0016', '0016_phase16_1_seo_permissions_and_defaults.sql', '5ccb7734ce821f902f195d2ce0c80bb1621fe145330c7fdcb0527745fa85c1a3', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0017_phase18_module_engine_permissions_and_defaults.sql (SHA-256: 0324b5ff569a8ff240f784020d28c76ead71e71d2c2067c8e7a4d23d552b0d95)
+-- 0017_phase18_module_engine_permissions_and_defaults.sql
+-- Phase 18 (V2.0) Structural Baseline Seeder: 10 Granular Module Engine Permissions,
+-- Safe Role Grants (preserving customized role grants via INSERT IGNORE), and
+-- Non-Secret Module Engine Configuration Defaults.
+-- ZERO fake external modules, ZERO fake installation records, ZERO DDL.
+
+-- ============================================================================
+-- 1. 10 Granular Module Engine RBAC Permissions
+-- ============================================================================
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('modules.view', 'system_settings', 'View Module Manager', 'মডিউল ম্যানেজার দেখা', 'View installed modules, versions, classifications, and dependency graphs'),
+  ('modules.manage', 'system_settings', 'Full Module Administration', 'সম্পূর্ণ মডিউল ব্যবস্থাপনা', 'Full administrative control over modules and lifecycle policies'),
+  ('modules.install', 'system_settings', 'Validate & Install Module Packages', 'মডিউল প্যাকেজ যাচাই ও ইনস্টল', 'Upload, validate, and install signed module ZIP packages'),
+  ('modules.activate', 'system_settings', 'Activate Modules', 'মডিউল সক্রিয় করা', 'Activate installed optional and extension modules'),
+  ('modules.deactivate', 'system_settings', 'Deactivate Modules', 'মডিউল নিষ্ক্রিয় করা', 'Deactivate optional and extension modules without deleting business data'),
+  ('modules.uninstall', 'system_settings', 'Uninstall External Modules', 'মডিউল আনইনস্টল করা', 'Safely uninstall eligible inactive modules while retaining business data'),
+  ('modules.settings', 'system_settings', 'Manage Module Settings', 'মডিউল সেটিংস পরিচালনা', 'Configure typed module settings and encrypted credentials'),
+  ('modules.health', 'system_settings', 'Inspect Module Health', 'মডিউল হেলথ পরীক্ষা', 'View module integrity, compatibility, and dependency diagnostics'),
+  ('modules.update', 'system_settings', 'Module Update Readiness', 'মডিউল আপডেট প্রস্তুতি', 'Inspect module update metadata and future Update Center readiness'),
+  ('modules.view_history', 'system_settings', 'View Module Lifecycle History', 'মডিউল কার্যক্রমের ইতিহাস দেখা', 'Inspect module installation, activation, deactivation, and recovery logs')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Role Grants: Super Admin receives full module management; Admin receives read/health/settings/history
+-- Uses INSERT IGNORE to preserve any customized role grants on live deployments.
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'super_admin'
+  AND p.permission_key LIKE 'modules.%';
+
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'admin'
+  AND p.permission_key IN (
+    'modules.view',
+    'modules.health',
+    'modules.settings',
+    'modules.view_history'
+  );
+
+-- ============================================================================
+-- 2. Safe Non-Secret Module Engine Configuration Defaults
+-- ============================================================================
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public, is_secret) VALUES
+  ('modules', 'module_require_signed_packages', '1', 'string', 'Require Ed25519 signature verification against trusted keys for uploaded packages', 0, 0),
+  ('modules', 'module_max_package_mb', '15', 'string', 'Maximum allowed module ZIP package size in MB', 0, 0),
+  ('modules', 'module_data_retention_policy', 'retain_all', 'string', 'Default retention policy on deactivate/uninstall (never drop business data)', 0, 0),
+  ('modules', 'module_engine_version', '1.0.0', 'string', 'ColorLab V2.0 Module Engine specification version', 0, 0)
+ON DUPLICATE KEY UPDATE
+  description = VALUES(description);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0017', '0017_phase18_module_engine_permissions_and_defaults.sql', '0324b5ff569a8ff240f784020d28c76ead71e71d2c2067c8e7a4d23d552b0d95', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0018_phase19_theme_engine_permissions_and_defaults.sql (SHA-256: 85889c88443b9a7bea5e0d6aacc6b723e6e5a7cf56b76fd51f7917940d948a0e)
+-- 0018_phase19_theme_engine_permissions_and_defaults.sql
+-- Phase 19 (V2.0) Structural Baseline Seeder: 11 Granular Theme Engine RBAC Permissions,
+-- Safe Role Grants (preserving customized role grants via INSERT IGNORE), and
+-- Non-Secret Theme Engine Configuration Defaults.
+-- ZERO fake themes, ZERO fake installation records, ZERO DDL.
+
+-- ============================================================================
+-- 1. 11 Granular Theme Engine RBAC Permissions
+-- ============================================================================
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('themes.view', 'system_settings', 'View Appearance & Themes', 'অ্যাপিয়ারেন্স ও থিম দেখা', 'View installed themes, versions, inheritance chains, and active storefront theme'),
+  ('themes.manage', 'system_settings', 'Full Theme Administration', 'সম্পূর্ণ থিম ব্যবস্থাপনা', 'Full administrative control over storefront themes and policies'),
+  ('themes.install', 'system_settings', 'Validate & Install Theme Packages', 'থিম প্যাকেজ যাচাই ও ইনস্টল', 'Upload, validate, and install signed theme ZIP packages or discovered themes'),
+  ('themes.activate', 'system_settings', 'Activate Themes', 'থিম সক্রিয় করা', 'Activate a compatible installed storefront theme'),
+  ('themes.switch', 'system_settings', 'Switch Active Theme', 'সক্রিয় থিম পরিবর্তন', 'Atomically switch the active storefront theme with rollback protection'),
+  ('themes.uninstall', 'system_settings', 'Uninstall Themes', 'থিম আনইনস্টল করা', 'Safely uninstall inactive non-protected themes while retaining customizations'),
+  ('themes.customize', 'system_settings', 'Customize Theme Settings', 'থিম সেটিংস কাস্টমাইজেশন', 'Edit draft theme Customizer settings, tokens, and scoped custom CSS, and publish live'),
+  ('themes.preview', 'system_settings', 'Create Theme Live Previews', 'থিম লাইভ প্রিভিউ তৈরি', 'Create and revoke short-lived preview sessions for inactive or draft themes'),
+  ('themes.health', 'system_settings', 'Inspect Theme Health', 'থিম হেলথ পরীক্ষা', 'Inspect theme manifest integrity, compatibility, inheritance, and module dependencies'),
+  ('themes.update', 'system_settings', 'Theme Update Readiness', 'থিম আপডেট প্রস্তুতি', 'Inspect theme update metadata and future Update Center readiness'),
+  ('themes.view_history', 'system_settings', 'View Theme Activity History', 'থিম কার্যক্রমের ইতিহাস দেখা', 'Inspect theme installation, switch, fallback, and Customizer audit logs')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Role Grants: Super Admin receives all themes.* permissions; Admin receives read/customize/preview/health/history
+-- Uses INSERT IGNORE to preserve customized role grants on live deployments.
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'super_admin'
+  AND p.permission_key LIKE 'themes.%';
+
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'admin'
+  AND p.permission_key IN (
+    'themes.view',
+    'themes.customize',
+    'themes.preview',
+    'themes.health',
+    'themes.view_history'
+  );
+
+-- ============================================================================
+-- 2. Safe Non-Secret Theme Engine Configuration Defaults
+-- ============================================================================
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public, is_secret) VALUES
+  ('themes', 'theme_fallback_id', 'colorlab-classic', 'string', 'Protected fallback theme ID served when active theme is unavailable or incompatible', 0, 0),
+  ('themes', 'theme_require_signed_packages', '1', 'string', 'Require Ed25519 signature verification against trusted keys for uploaded theme packages', 0, 0),
+  ('themes', 'theme_max_package_mb', '15', 'string', 'Maximum allowed theme ZIP package size in MB', 0, 0),
+  ('themes', 'theme_preview_ttl_minutes', '30', 'string', 'Default expiration window in minutes for secure theme preview tokens', 0, 0),
+  ('themes', 'theme_engine_version', '1.0.0', 'string', 'ColorLab V2.0 Theme Engine specification version', 0, 0)
+ON DUPLICATE KEY UPDATE
+  description = VALUES(description);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0018', '0018_phase19_theme_engine_permissions_and_defaults.sql', '85889c88443b9a7bea5e0d6aacc6b723e6e5a7cf56b76fd51f7917940d948a0e', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';
+
+-- >>> ESSENTIAL SEED: 0019_phase20_update_engine_permissions_and_defaults.sql (SHA-256: 0dfd7675ab0c0ce6de729b8f6241c9851dcfdcd5d2879d5f3c591fd198bfe190)
+-- 0019_phase20_update_engine_permissions_and_defaults.sql
+-- Phase 20 (V2.0) Structural Baseline Seeder: Granular Central Update Engine RBAC Permissions,
+-- Safe Role Grants (preserving customized role grants via INSERT IGNORE), and
+-- Non-Secret Update Engine Configuration Defaults.
+-- REUSES existing `modules.update` and `themes.update` permissions (no duplicates).
+-- ZERO fake releases, ZERO fake remote repository URLs, ZERO DDL.
+
+-- ============================================================================
+-- 1. 11 Granular Update Engine RBAC Permissions
+-- ============================================================================
+INSERT INTO permissions (permission_key, module_key, name_en, name_bn, description) VALUES
+  ('updates.view', 'system_settings', 'View Update Center', 'আপডেট সেন্টার দেখা', 'View version status, available updates, and update readiness across core, modules, and themes'),
+  ('updates.check', 'system_settings', 'Check for Updates', 'আপডেট অনুসন্ধান', 'Query configured trusted remote repositories for new eligible releases'),
+  ('updates.upload', 'system_settings', 'Upload Update ZIP Packages', 'আপডেট জিপ প্যাকেজ আপলোড', 'Upload, validate, and stage signed core, module, or theme update ZIP packages'),
+  ('updates.plan', 'system_settings', 'Create Update Plans', 'আপডেট প্ল্যান তৈরি', 'Generate dependency-aware update plans and compatibility impact reports'),
+  ('updates.core', 'system_settings', 'Apply Core Updates', 'কোর আপডেট প্রয়োগ', 'Stage and execute ColorLab Printers core releases and database upgrades'),
+  ('updates.bulk', 'system_settings', 'Execute Bulk Updates', 'বাল্ক আপডেট পরিচালনা', 'Orchestrate ordered multi-target updates across core, modules, and themes'),
+  ('updates.manage_providers', 'system_settings', 'Manage Update Providers', 'আপডেট প্রোভাইডার ব্যবস্থাপনা', 'Configure trusted HTTPS remote update repository providers'),
+  ('updates.manage_publishers', 'system_settings', 'Manage Trusted Publishers', 'বিশ্বস্ত পাবলিশার ব্যবস্থাপনা', 'Add, rotate, and revoke Ed25519 signing keys for trusted update publishers'),
+  ('updates.view_history', 'system_settings', 'View Update History', 'আপডেট ইতিহাস দেখা', 'Inspect update operation history, step timelines, and backup references'),
+  ('updates.recover', 'system_settings', 'Update Recovery Actions', 'আপডেট রিকভারি কার্যক্রম', 'Resolve recovery records, run post-update health checks, and clear stale locks or maintenance mode'),
+  ('updates.manage_settings', 'system_settings', 'Manage Update Settings', 'আপডেট সেটিংস ব্যবস্থাপনা', 'Configure release channel, check frequency, and package/backup retention policies')
+ON DUPLICATE KEY UPDATE
+  module_key = VALUES(module_key),
+  name_en = VALUES(name_en),
+  name_bn = VALUES(name_bn),
+  description = VALUES(description);
+
+-- Role Grants: Super Admin receives all updates.* permissions; Admin receives read-only overview/history
+-- Uses INSERT IGNORE to preserve customized role grants on live deployments.
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'super_admin'
+  AND p.permission_key LIKE 'updates.%';
+
+INSERT IGNORE INTO permission_role (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.role_key = 'admin'
+  AND p.permission_key IN (
+    'updates.view',
+    'updates.view_history'
+  );
+
+-- ============================================================================
+-- 2. Safe Non-Secret Update Engine Configuration Defaults (NO fake remote URLs)
+-- ============================================================================
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public, is_secret) VALUES
+  ('updates', 'update_release_channel', 'stable', 'string', 'Default release channel policy (stable excludes prereleases unless opted in)', 0, 0),
+  ('updates', 'update_auto_install', '0', 'string', 'Automatic update installation (locked disabled by default for production safety)', 0, 0),
+  ('updates', 'update_check_frequency', 'manual', 'string', 'Update check schedule (manual, daily, weekly)', 0, 0),
+  ('updates', 'update_require_signed_packages', '1', 'string', 'Require Ed25519 signature verification against trusted publisher keys', 0, 0),
+  ('updates', 'update_max_package_mb', '25', 'string', 'Maximum allowed update ZIP package upload size in MB', 0, 0),
+  ('updates', 'update_backup_retention_count', '10', 'string', 'Number of recent update backup snapshots to retain', 0, 0),
+  ('updates', 'update_package_retention_days', '30', 'string', 'Number of days to retain staged update ZIP archives', 0, 0),
+  ('updates', 'update_maintenance_enabled_on_core', '1', 'string', 'Enable update-aware maintenance mode during core or migration updates', 0, 0)
+ON DUPLICATE KEY UPDATE
+  description = VALUES(description);
+INSERT INTO schema_seeds (version, filename, checksum, status) VALUES ('0019', '0019_phase20_update_engine_permissions_and_defaults.sql', '0dfd7675ab0c0ce6de729b8f6241c9851dcfdcd5d2879d5f3c591fd198bfe190', 'applied') ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), status = 'applied';

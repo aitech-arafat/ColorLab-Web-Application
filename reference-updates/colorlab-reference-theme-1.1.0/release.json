@@ -1,0 +1,69 @@
+{
+  "releaseManifestVersion": "2.0",
+  "packageId": "ref-slate-theme-1-1-0",
+  "targetType": "theme",
+  "targetId": "colorlab-reference-theme",
+  "displayName": {
+    "en": "ColorLab Slate Reference Theme (Non-Production)",
+    "bn": "কালারল্যাব স্লেট রেফারেন্স থিম (নন-প্রোডাকশন)"
+  },
+  "version": "1.1.0",
+  "minUpgradeFromVersion": "1.0.0",
+  "releaseChannel": "prerelease",
+  "severity": "minor",
+  "releasedAt": "2026-12-28T00:00:00.000Z",
+  "publisher": {
+    "id": "colorlab-reference",
+    "name": "ColorLab Reference Fixture (Non-Production)",
+    "keyId": "ref-dev-key-1",
+    "signatureAlgorithm": "ed25519"
+  },
+  "compatibility": {
+    "minCoreVersion": "2.0.0-alpha.1",
+    "extensionApiVersion": "1.0.0",
+    "minNodeVersion": "20.0.0",
+    "requiredSchemaVersion": "0032"
+  },
+  "dependencies": {
+    "required": [],
+    "optional": [],
+    "conflicts": []
+  },
+  "migrations": {
+    "hasMigrations": false,
+    "hasSeeders": false,
+    "migrationFiles": [],
+    "seederFiles": [],
+    "containsDestructiveDdl": false
+  },
+  "execution": {
+    "strategy": "declarative_theme",
+    "requiresBackup": false,
+    "requiresMaintenanceMode": false,
+    "requiresRebuild": false,
+    "requiresRestart": false,
+    "rollbackSupported": true,
+    "preservesSettings": true,
+    "preservesUserData": true
+  },
+  "artifact": {
+    "filename": "colorlab-reference-theme-1.1.0.zip",
+    "sizeBytes": 1024,
+    "checksumSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "parentTheme": {
+    "id": "colorlab-classic",
+    "versionRange": ">=2.0.0-alpha.1"
+  },
+  "changelog": {
+    "version": "1.1.0",
+    "releasedAt": "2026-12-28T00:00:00.000Z",
+    "severity": "minor",
+    "summary": "Non-production reference child theme update fixture (1.0.0 -> 1.1.0). Never auto-installed or auto-activated.",
+    "summaryBn": "নন-প্রোডাকশন রেফারেন্স চাইল্ড থিম আপডেট ফিক্সচার (1.0.0 -> 1.1.0)।",
+    "changes": [
+      "Refined slate accent token contrast while preserving published and draft customizations",
+      "Verified strict 6-layer parent/child token inheritance"
+    ]
+  }
+}

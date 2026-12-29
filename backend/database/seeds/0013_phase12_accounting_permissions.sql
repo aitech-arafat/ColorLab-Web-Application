@@ -428,8 +428,8 @@ SELECT 'cod_settlement_received', 'delivery_management', 'COD Collection & Couri
 FROM accounts c JOIN accounts cod ON cod.account_code = '1060' JOIN accounts fee ON fee.account_code = '5140' WHERE c.account_code = '1020'
 ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_bn = VALUES(name_bn);
 
--- 7. Phase 12 Document Sequences (CLP-* standard)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- 7. Phase 12 Document Sequences (CLP-* standard, preserves customized prefixes)
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('invoice', 'CLP-INV-', 2026, 0, 6),
   ('proforma_invoice', 'CLP-PI-', 2026, 0, 6),
   ('payment_receipt', 'CLP-RCP-', 2026, 0, 6),
@@ -446,10 +446,9 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('purchase_payment', 'CLP-PPY-', 2026, 0, 6),
   ('opening_balance', 'CLP-OB-', 2026, 0, 6),
   ('cash_register', 'CLP-REG-', 2026, 0, 6),
-  ('bank_reconciliation', 'CLP-REC-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('bank_reconciliation', 'CLP-REC-', 2026, 0, 6);
 
--- 8. Honest Configurable Accounting & Financial Policies (no fabricated rates or tax IDs)
+-- 8. Honest Configurable Accounting & Financial Policies (no fabricated rates or tax IDs; preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('accounting', 'fiscal_year_start_month', '7', 'number', 0),
   ('accounting', 'revenue_recognition_trigger', 'on_invoice_issue', 'string', 0),
@@ -478,4 +477,4 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('accounting', 'opening_balance_prefix', 'CLP-OB-', 'string', 0),
   ('accounting', 'cash_register_prefix', 'CLP-REG-', 'string', 0),
   ('accounting', 'bank_reconciliation_prefix', 'CLP-REC-', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);

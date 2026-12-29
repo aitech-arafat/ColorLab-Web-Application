@@ -1,5 +1,9 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import {
+  DEFAULT_ADMIN_BASE_PATH,
+  validateAdminBasePath,
+} from '../core/configuration/adminPath.js';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -186,6 +190,63 @@ const envSchema = z.object({
     .default(2 * 1024 * 1024),
   BACKUP_STORAGE_DIR: z.string().trim().optional().default('storage/private/backups'),
   MAINTENANCE_MODE_OVERRIDE: z.enum(['auto', 'true', 'false']).default('auto'),
+  ADMIN_BASE_PATH: z.string().trim().optional().default(DEFAULT_ADMIN_BASE_PATH),
+  MODULE_STORAGE_DIR: z.string().trim().optional().default('storage/private/modules'),
+  MODULE_STAGING_DIR: z.string().trim().optional().default('storage/private/module-staging'),
+  MODULE_MAX_PACKAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(50 * 1024 * 1024)
+    .default(15 * 1024 * 1024),
+  MODULE_TRUSTED_PUBLIC_KEYS: z.string().optional().default(''),
+  MODULE_REQUIRE_SIGNATURE: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => v !== 'false' && v !== '0'),
+  THEME_STORAGE_DIR: z.string().trim().optional().default('storage/private/themes'),
+  THEME_STAGING_DIR: z.string().trim().optional().default('storage/private/theme-staging'),
+  THEME_MAX_PACKAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(50 * 1024 * 1024)
+    .default(15 * 1024 * 1024),
+  THEME_TRUSTED_PUBLIC_KEYS: z.string().optional().default(''),
+  THEME_REQUIRE_SIGNATURE: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => v !== 'false' && v !== '0'),
+  THEME_PREVIEW_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+  UPDATE_STORAGE_DIR: z.string().trim().optional().default('storage/private/updates'),
+  UPDATE_STAGING_DIR: z.string().trim().optional().default('storage/private/update-staging'),
+  UPDATE_RELEASES_DIR: z.string().trim().optional().default('storage/private/update-releases'),
+  UPDATE_MAX_PACKAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(100 * 1024 * 1024)
+    .default(25 * 1024 * 1024),
+  UPDATE_TRUSTED_PUBLIC_KEYS: z.string().optional().default(''),
+  UPDATE_REQUIRE_SIGNATURE: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => v !== 'false' && v !== '0'),
+  UPDATE_ALLOW_DEV_UNSIGNED: z
+    .string()
+    .optional()
+    .default('false')
+    .transform((v) => v === 'true' || v === '1'),
+  UPDATE_ALLOWED_REMOTE_HOSTS: z.string().optional().default(''),
+  UPDATE_RELEASE_CHANNEL: z
+    .enum(['stable', 'beta', 'alpha', 'prerelease', 'development'])
+    .default('stable'),
+  UPDATE_RESTART_MODE: z
+    .enum(['manual_cpanel', 'passenger_tmp_restart', 'process_exit_managed'])
+    .default('manual_cpanel'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -195,7 +256,16 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+const adminPathCheck = validateAdminBasePath(parsed.data.ADMIN_BASE_PATH);
+if (!adminPathCheck.valid && adminPathCheck.warnings.length > 0 && parsed.data.NODE_ENV !== 'test') {
+  console.warn('[ColorLab Printers] Configuration warning:', adminPathCheck.warnings.join(' '));
+}
+
+export const env = {
+  ...parsed.data,
+  ADMIN_BASE_PATH: adminPathCheck.normalized,
+  ADMIN_BASE_PATH_WARNINGS: adminPathCheck.warnings,
+};
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(env.DB_HOST && env.DB_NAME && env.DB_USER);

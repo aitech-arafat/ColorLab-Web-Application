@@ -160,12 +160,12 @@ export class CrmRepository {
       `SELECT
          ci.*,
          c.customer_code, c.display_name AS customer_display_name,
-         ct.name AS category_name_en,
+         cat.name_en AS category_name_en,
          u.full_name AS assigned_exec_name,
          q.quote_number AS converted_quote_number
        FROM customer_inquiries ci
        LEFT JOIN customers c ON c.id = ci.customer_id
-       LEFT JOIN category_translations ct ON ct.category_id = ci.category_id AND ct.language_code = 'en'
+       LEFT JOIN categories cat ON cat.id = ci.category_id
        LEFT JOIN users u ON u.id = ci.assigned_sales_executive_id
        LEFT JOIN custom_quotes q ON q.id = ci.converted_quote_id
        WHERE ${whereSql}
@@ -214,12 +214,12 @@ export class CrmRepository {
       `SELECT
          ci.*,
          c.customer_code, c.display_name AS customer_display_name,
-         ct.name AS category_name_en,
+         cat.name_en AS category_name_en,
          u.full_name AS assigned_exec_name,
          q.quote_number AS converted_quote_number
        FROM customer_inquiries ci
        LEFT JOIN customers c ON c.id = ci.customer_id
-       LEFT JOIN category_translations ct ON ct.category_id = ci.category_id AND ct.language_code = 'en'
+       LEFT JOIN categories cat ON cat.id = ci.category_id
        LEFT JOIN users u ON u.id = ci.assigned_sales_executive_id
        LEFT JOIN custom_quotes q ON q.id = ci.converted_quote_id
        WHERE ci.id = ?

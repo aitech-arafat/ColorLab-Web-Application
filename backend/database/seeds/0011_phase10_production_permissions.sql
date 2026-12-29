@@ -79,16 +79,15 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'accountant';
 
 -- Document sequence keys for Phase 10 Production documents
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('production_job', 'CLP-JOB-', 2026, 0, 6),
   ('job_card', 'CLP-JC-', 2026, 0, 6),
   ('qc_inspection', 'CLP-QC-', 2026, 0, 6),
   ('rework', 'CLP-RWK-', 2026, 0, 6),
   ('reprint', 'CLP-RPR-', 2026, 0, 6),
-  ('production_package', 'CLP-PKG-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('production_package', 'CLP-PKG-', 2026, 0, 6);
 
--- Configurable Phase 10 Production & Quality Control Settings
+-- Configurable Phase 10 Production & Quality Control Settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('production', 'production_job_prefix', 'CLP-JOB-', 'string', 0),
   ('production', 'job_card_prefix', 'CLP-JC-', 'string', 0),
@@ -100,7 +99,7 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('production', 'shop_operating_end_hour', '21:00', 'string', 0),
   ('production', 'qc_evidence_max_bytes', '10485760', 'number', 0),
   ('production', 'max_overproduction_percent', '0', 'number', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
 
 -- Reference Product-Specific Routing & QC Checklist Templates (pure blueprint templates, zero fake jobs)
 INSERT INTO production_routing_templates (
@@ -197,5 +196,4 @@ ON DUPLICATE KEY UPDATE
   name_en = VALUES(name_en),
   name_bn = VALUES(name_bn),
   operations_json = VALUES(operations_json),
-  qc_checklist_json = VALUES(qc_checklist_json),
-  is_active = VALUES(is_active);
+  qc_checklist_json = VALUES(qc_checklist_json);

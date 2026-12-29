@@ -45,6 +45,7 @@ import {
   type ProductionArtworkContract,
 } from '../../types/artwork';
 import { formatBdt, formatDisplayDate } from '../../utils/formatters';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 type WorkspaceTab =
   | 'overview'
@@ -971,7 +972,7 @@ export function ArtworkManagementView() {
                       <span>
                         Order:{' '}
                         <Link
-                          to="/admin/orders"
+                          to={resolveAdminUrl('/orders')}
                           className="font-mono font-bold text-[#142B4A] underline"
                         >
                           {selectedArtwork.orderNumber}
@@ -982,7 +983,7 @@ export function ArtworkManagementView() {
                         Customer:{' '}
                         {selectedArtwork.customerId ? (
                           <Link
-                            to={`/admin/customers/${selectedArtwork.customerId}`}
+                            to={resolveAdminUrl(`/customers/${selectedArtwork.customerId}`)}
                             className="font-bold text-[#142B4A] hover:text-[#F28C28] underline decoration-dotted"
                           >
                             {selectedArtwork.customerName}

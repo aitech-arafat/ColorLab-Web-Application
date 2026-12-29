@@ -27,6 +27,7 @@ import type {
   CustomerListItemView,
   DuplicateCandidateView,
 } from '../../types/erp';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 export function CustomersDirectoryView() {
   const { language } = useLanguage();
@@ -254,7 +255,7 @@ export function CustomersDirectoryView() {
       setDupMatches([]);
       setIgnoreDuplicateWarning(false);
       setNotice(`Created customer ${res.customer.customerCode} (${res.customer.displayName}).`);
-      navigate(`/admin/customers/${res.customer.id}`);
+      navigate(resolveAdminUrl(`/customers/${res.customer.id}`));
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Unable to create customer profile.');
       void runDuplicateCheck();
@@ -733,7 +734,7 @@ export function CustomersDirectoryView() {
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => navigate(`/admin/customers/${row.id}`)}
+                          onClick={() => navigate(resolveAdminUrl(`/customers/${row.id}`))}
                           className="text-left group cursor-pointer"
                         >
                           <div className="font-bold text-[#142B4A] group-hover:text-[#F28C28]">
@@ -857,7 +858,7 @@ export function CustomersDirectoryView() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigate(`/admin/customers/${m.customerId}`)}
+                      onClick={() => navigate(resolveAdminUrl(`/customers/${m.customerId}`))}
                       className="text-xs font-semibold text-[#F28C28] hover:underline cursor-pointer"
                     >
                       Open Profile

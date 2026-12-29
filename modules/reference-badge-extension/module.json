@@ -1,0 +1,109 @@
+{
+  "manifestVersion": "2.0",
+  "id": "reference_badge_extension",
+  "slug": "reference-badge-extension",
+  "name": "Reference Badge Extension (Non-Production)",
+  "displayName": {
+    "en": "Reference Badge Extension (Non-Production)",
+    "bn": "রেফারেন্স ব্যাজ এক্সটেনশন (নন-প্রোডাকশন)"
+  },
+  "description": "Isolated non-production reference extension package demonstrating Manifest v2, permissions, settings schema, localization, and namespaced migration/seeder structure. Discovered only — NOT auto-installed.",
+  "descriptionBn": "ম্যানিফেস্ট v2, পারমিশন, সেটিংস স্কিমা, বাংলা/ইংরেজি লোকালাইজেশন এবং নেমস্পেসড মাইগ্রেশন/সিডার কাঠামোর জন্য বিচ্ছিন্ন নন-প্রোডাকশন রেফারেন্স এক্সটেনশন।",
+  "author": "ColorLab Printers Architecture Team",
+  "version": "1.0.0",
+  "classification": "external_extension",
+  "iconKey": "BadgeCheck",
+  "essential": false,
+  "uninstallable": true,
+  "compatibility": {
+    "extensionApiVersion": "1.0.0",
+    "minCoreVersion": "2.0.0-alpha.1",
+    "schemaVersion": "0030"
+  },
+  "dependencies": {
+    "required": [
+      {
+        "id": "system_settings",
+        "versionRange": ">=2.0.0-alpha.1"
+      }
+    ],
+    "optional": [],
+    "conflicts": []
+  },
+  "capabilities": ["reference_extension", "demo_badge"],
+  "permissions": [
+    {
+      "key": "reference_badge.view",
+      "name": {
+        "en": "View Reference Badge Settings",
+        "bn": "রেফারেন্স ব্যাজ সেটিংস দেখা"
+      }
+    }
+  ],
+  "routePrefixes": [],
+  "entryPoints": {
+    "backend": "backend/index.ts",
+    "frontend": "frontend/README.md"
+  },
+  "navigation": [],
+  "settingsSchema": [
+    {
+      "key": "badge_label",
+      "type": "string",
+      "label": {
+        "en": "Badge Label",
+        "bn": "ব্যাজ লেবেল"
+      },
+      "defaultValue": "Verified Print Quality",
+      "maxLength": 64
+    },
+    {
+      "key": "badge_enabled",
+      "type": "boolean",
+      "label": {
+        "en": "Show Reference Badge",
+        "bn": "রেফারেন্স ব্যাজ দেখান"
+      },
+      "defaultValue": false
+    }
+  ],
+  "settingsNamespace": "ext_reference_badge",
+  "migrations": [
+    {
+      "version": "0001",
+      "file": "migrations/0001_init.sql",
+      "description": "Reference non-production isolated table template (not executed automatically)"
+    }
+  ],
+  "seeders": [
+    {
+      "version": "0001",
+      "file": "seeders/0001_defaults.sql",
+      "category": "demo_dev",
+      "description": "Demo seeder explicitly blocked in production environments"
+    }
+  ],
+  "locales": {
+    "en": "locales/en.json",
+    "bn": "locales/bn.json"
+  },
+  "assets": [],
+  "hooksProvided": ["reference_badge.format_label"],
+  "lifecycle": {
+    "requiresRestartOnInstall": true,
+    "requiresRestartOnUpdate": true,
+    "supportsHotToggle": false
+  },
+  "integrity": {
+    "signatureAlgorithm": "none",
+    "publisherId": "colorlab-reference"
+  },
+  "update": {
+    "providerId": "colorlab-update-center",
+    "channel": "prerelease",
+    "rollbackSupported": true,
+    "requiresBackup": true
+  },
+  "dataRetentionPolicy": "retain_all",
+  "changelogSummary": "Initial Phase 18 non-production reference extension specification."
+}

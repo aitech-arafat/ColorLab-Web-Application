@@ -54,11 +54,24 @@ export function requirePool(): Pool {
 interface MysqlErrorLike {
   code?: string;
   errno?: number;
+  sqlState?: string;
 }
 
 export function isDeadlockError(error: unknown): boolean {
   const err = error as MysqlErrorLike | null;
   return err?.code === 'ER_LOCK_DEADLOCK' || err?.errno === 1213;
+}
+
+function logSanitizedDbError(err: MysqlErrorLike | null, mappedCode: string): void {
+  if (process.env.NODE_ENV === 'test' || !err?.code) {
+    return;
+  }
+  console.error('[DatabaseError]', {
+    mysqlCode: err.code,
+    errno: err.errno ?? null,
+    sqlState: err.sqlState ?? null,
+    mappedCode,
+  });
 }
 
 export function mapDatabaseError(error: unknown): AppError {
@@ -84,11 +97,67 @@ export function mapDatabaseError(error: unknown): AppError {
         409,
         'FOREIGN_KEY_CONSTRAINT',
       );
+    case 'ER_DATA_TOO_LONG':
+    case 'ER_TRUNCATED_WRONG_VALUE':
+    case 'ER_WARN_DATA_OUT_OF_RANGE':
+    case 'WARN_DATA_TRUNCATED':
+      return new AppError(
+        'One or more submitted values exceed allowed format or length limits.',
+        400,
+        'INVALID_DATA_VALUE',
+      );
+    case 'ER_BAD_FIELD_ERROR':
+      logSanitizedDbError(err, 'SCHEMA_COLUMN_MISSING');
+      return new AppError(
+        'Database schema is out of sync (missing expected column). Please run database diagnostics and pending migrations.',
+        500,
+        'SCHEMA_COLUMN_MISSING',
+      );
+    case 'ER_NO_SUCH_TABLE':
+      logSanitizedDbError(err, 'SCHEMA_TABLE_MISSING');
+      return new AppError(
+        'Database schema is incomplete (missing expected table). Please run database diagnostics and pending migrations.',
+        500,
+        'SCHEMA_TABLE_MISSING',
+      );
+    case 'ER_PARSE_ERROR':
+      logSanitizedDbError(err, 'SQL_SYNTAX_ERROR');
+      return new AppError(
+        'A database query could not be parsed safely without exposing internal details.',
+        500,
+        'SQL_SYNTAX_ERROR',
+      );
+    case 'ER_ACCESS_DENIED_ERROR':
+    case 'ER_DBACCESS_DENIED_ERROR':
+      logSanitizedDbError(err, 'DATABASE_AUTH_FAILED');
+      return new AppError(
+        'Database authentication failed. Please verify database user credentials and privileges.',
+        503,
+        'DATABASE_AUTH_FAILED',
+      );
+    case 'ER_BAD_DB_ERROR':
+      logSanitizedDbError(err, 'DATABASE_NOT_FOUND');
+      return new AppError(
+        'Configured database was not found on the MySQL server.',
+        503,
+        'DATABASE_NOT_FOUND',
+      );
+    case 'ER_CON_COUNT_ERROR':
+      logSanitizedDbError(err, 'DATABASE_TOO_MANY_CONNECTIONS');
+      return new AppError(
+        'Database connection limit reached. Please retry shortly.',
+        503,
+        'DATABASE_TOO_MANY_CONNECTIONS',
+      );
     case 'ECONNREFUSED':
+    case 'ECONNRESET':
     case 'ETIMEDOUT':
     case 'ENOTFOUND':
     case 'EHOSTUNREACH':
     case 'PROTOCOL_CONNECTION_LOST':
+    case 'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR':
+    case 'ER_SERVER_SHUTDOWN':
+      logSanitizedDbError(err, 'DATABASE_UNAVAILABLE');
       return new AppError(
         'Database service is currently unavailable. Please verify MySQL connectivity.',
         503,
@@ -102,6 +171,7 @@ export function mapDatabaseError(error: unknown): AppError {
         'DATABASE_LOCK_CONFLICT',
       );
     default:
+      logSanitizedDbError(err, 'DATABASE_ERROR');
       return new AppError(
         'A database operation failed safely without exposing internal details.',
         500,

@@ -59,11 +59,10 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
 ) WHERE r.role_key = 'production_manager';
 
 -- Artwork sequence key (CLP-ART-)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
-  ('artwork', 'CLP-ART-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+  ('artwork', 'CLP-ART-', 2026, 0, 6);
 
--- Configurable Phase 08 artwork settings
+-- Configurable Phase 08 artwork settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('artwork', 'artwork_number_prefix', 'CLP-ART-', 'string', 0),
   ('artwork', 'artwork_max_file_bytes', '26214400', 'number', 1),
@@ -73,4 +72,4 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('artwork', 'artwork_default_included_revisions', '2', 'number', 1),
   ('artwork', 'artwork_temp_upload_ttl_hours', '24', 'number', 0),
   ('artwork', 'artwork_approval_statement_version', 'v1.0', 'string', 1)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);

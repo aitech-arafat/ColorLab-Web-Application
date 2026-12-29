@@ -1,0 +1,15 @@
+{
+  "colors": {
+    "primary": "#0F3D5E",
+    "secondary": "#0A2A42",
+    "accent": "#0EA5A4",
+    "background": "#F4F7F9",
+    "surface": "#FFFFFF"
+  },
+  "components": {
+    "borderRadius": "16px",
+    "shadowLevel": "elevated",
+    "buttonStyle": "soft",
+    "cardStyle": "elevated"
+  }
+}

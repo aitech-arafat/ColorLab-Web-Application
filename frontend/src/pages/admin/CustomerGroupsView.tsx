@@ -18,6 +18,7 @@ import type {
   CustomerGroupView,
   CustomerSpecialPricingView,
 } from '../../types/erp';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 export function CustomerGroupsView() {
   const { language } = useLanguage();
@@ -467,7 +468,7 @@ export function CustomerGroupsView() {
                         <button
                           key={String(m.id)}
                           type="button"
-                          onClick={() => navigate(`/admin/customers/${String(m.id)}`)}
+                          onClick={() => navigate(resolveAdminUrl(`/customers/${String(m.id)}`))}
                           className="w-full text-left px-2.5 py-1.5 rounded bg-slate-50 hover:bg-slate-100 text-xs flex items-center justify-between cursor-pointer"
                         >
                           <span className="font-medium text-[#142B4A]">

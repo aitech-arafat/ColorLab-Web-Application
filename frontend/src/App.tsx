@@ -1,102 +1,24 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthProvider } from './app/AuthContext';
-import { CartProvider } from './app/CartContext';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LanguageProvider, useLanguage } from './app/LanguageContext';
 import { PublicSettingsProvider } from './app/PublicSettingsContext';
+import { getAdminBasePath } from './applications/shared/adminPath';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ProtectedRoute } from './components/ProtectedRoute';
-import { SkeletonBox } from './components/ui/Primitives';
-import { PublicLayout } from './layouts/PublicLayout';
-import { HomePage } from './pages/HomePage';
-import {
-  AdminPortalFoundationPage,
-  CustomerPortalFoundationPage,
-} from './pages/PortalFoundationPage';
 import { InstallWizardPage } from './pages/install/InstallWizardPage';
-import {
-  AccountStatusPage,
-  ForgotPasswordPage,
-  LoginPage,
-  RegisterPage,
-  ResendVerificationPage,
-  ResetPasswordPage,
-  VerifyEmailPage,
-} from './pages/auth/AuthPages';
 
-const ProductsCataloguePage = lazy(() =>
-  import('./pages/public/ProductsCataloguePage').then((m) => ({
-    default: m.ProductsCataloguePage,
+const StorefrontApp = lazy(() =>
+  import('./applications/storefront/StorefrontApp').then((m) => ({
+    default: m.StorefrontApp,
   })),
 );
-const CategoriesPage = lazy(() =>
-  import('./pages/public/CategoriesPage').then((m) => ({
-    default: m.CategoriesPage,
+const CustomerPortalApp = lazy(() =>
+  import('./applications/customer/CustomerPortalApp').then((m) => ({
+    default: m.CustomerPortalApp,
   })),
 );
-const CategoryDetailsPage = lazy(() =>
-  import('./pages/public/CategoryDetailsPage').then((m) => ({
-    default: m.CategoryDetailsPage,
-  })),
-);
-const ProductDetailsPage = lazy(() =>
-  import('./pages/public/ProductDetailsPage').then((m) => ({
-    default: m.ProductDetailsPage,
-  })),
-);
-const ServicesPage = lazy(() =>
-  import('./pages/public/ServicesPage').then((m) => ({
-    default: m.ServicesPage,
-  })),
-);
-const RequestQuotePage = lazy(() =>
-  import('./pages/public/RequestQuotePage').then((m) => ({
-    default: m.RequestQuotePage,
-  })),
-);
-const CartPage = lazy(() =>
-  import('./pages/public/CartPage').then((m) => ({
-    default: m.CartPage,
-  })),
-);
-const CheckoutPage = lazy(() =>
-  import('./pages/public/CheckoutPage').then((m) => ({
-    default: m.CheckoutPage,
-  })),
-);
-const AboutPage = lazy(() =>
-  import('./pages/public/AboutContactFaqPages').then((m) => ({
-    default: m.AboutPage,
-  })),
-);
-const ContactPage = lazy(() =>
-  import('./pages/public/AboutContactFaqPages').then((m) => ({
-    default: m.ContactPage,
-  })),
-);
-const FaqPage = lazy(() =>
-  import('./pages/public/AboutContactFaqPages').then((m) => ({
-    default: m.FaqPage,
-  })),
-);
-const HelpSupportPage = lazy(() =>
-  import('./pages/public/AboutContactFaqPages').then((m) => ({
-    default: m.HelpSupportPage,
-  })),
-);
-const PolicyPage = lazy(() =>
-  import('./pages/public/PolicyPages').then((m) => ({
-    default: m.PolicyPage,
-  })),
-);
-const TrackOrderPage = lazy(() =>
-  import('./pages/public/TrackOrderPage').then((m) => ({
-    default: m.TrackOrderPage,
-  })),
-);
-const NotFoundPage = lazy(() =>
-  import('./pages/public/PolicyPages').then((m) => ({
-    default: m.NotFoundPage,
+const AdminApp = lazy(() =>
+  import('./applications/admin/AdminApp').then((m) => ({
+    default: m.AdminApp,
   })),
 );
 
@@ -123,117 +45,40 @@ function LocaleRouteSync() {
   return null;
 }
 
-function PageLoadingFallback() {
+function ShellLoadingFallback() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-      <SkeletonBox className="h-10 w-64" />
-      <SkeletonBox className="h-64 w-full" />
+    <div className="min-h-screen bg-[#F7F8FA] flex items-center justify-center p-6">
+      <div className="text-sm text-slate-600">Loading ColorLab Printers...</div>
     </div>
   );
 }
 
-function PublicRouteTree() {
-  return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/products" element={<ProductsCataloguePage />} />
-      <Route path="/products/:slug" element={<ProductDetailsPage />} />
-      <Route path="/categories" element={<CategoriesPage />} />
-      <Route path="/categories/:slug" element={<CategoryDetailsPage />} />
-      <Route path="/services" element={<ServicesPage mode="services" />} />
-      <Route path="/custom-printing" element={<ServicesPage mode="custom-printing" />} />
-      <Route path="/how-it-works" element={<ServicesPage mode="how-it-works" />} />
-      <Route path="/request-quote" element={<RequestQuotePage />} />
-      <Route path="/cart" element={<CartPage />} />
-      <Route path="/checkout" element={<CheckoutPage />} />
-      <Route path="/about" element={<AboutPage />} />
-      <Route path="/contact" element={<ContactPage />} />
-      <Route path="/faq" element={<FaqPage />} />
-      <Route path="/help" element={<HelpSupportPage />} />
-      <Route path="/track-order" element={<TrackOrderPage />} />
-      <Route path="/delivery-information" element={<PolicyPage kind="delivery" />} />
-      <Route path="/cancellation-refund-policy" element={<PolicyPage kind="refund" />} />
-      <Route path="/artwork-guidelines" element={<PolicyPage kind="artwork" />} />
-      <Route path="/privacy" element={<PolicyPage kind="privacy" />} />
-      <Route path="/terms" element={<PolicyPage kind="terms" />} />
-
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
-      <Route path="/resend-verification" element={<ResendVerificationPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/account-suspended" element={<AccountStatusPage kind="suspended" />} />
-      <Route path="/access-denied" element={<AccountStatusPage kind="access-denied" />} />
-      <Route path="/session-expired" element={<AccountStatusPage kind="session-expired" />} />
-
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
-  );
-}
-
+/**
+ * Root Application Dispatcher.
+ * Separates the platform into independent lazy-loaded application shells:
+ *  - Public Storefront (`/`, `/bn/*`, `/en/*`)
+ *  - Customer Portal (`/my-account/*`, with legacy `/customer` redirect)
+ *  - Administration Application (`${ADMIN_BASE_PATH}/*`, default `/clp-admin`)
+ *  - Installation Wizard (`/install`)
+ */
 export function AppRoutes() {
+  const adminBasePath = getAdminBasePath();
+
   return (
     <>
       <ScrollToTop />
       <LocaleRouteSync />
-      <Routes>
-        <Route path="/install" element={<InstallWizardPage />} />
-        <Route
-          path="/customer"
-          element={
-            <ProtectedRoute>
-              <CustomerPortalFoundationPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute excludeRoles={['customer']}>
-              <AdminPortalFoundationPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/*"
-          element={
-            <ProtectedRoute excludeRoles={['customer']}>
-              <AdminPortalFoundationPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/bn/*"
-          element={
-            <PublicLayout>
-              <Suspense fallback={<PageLoadingFallback />}>
-                <PublicRouteTree />
-              </Suspense>
-            </PublicLayout>
-          }
-        />
-        <Route
-          path="/en/*"
-          element={
-            <PublicLayout>
-              <Suspense fallback={<PageLoadingFallback />}>
-                <PublicRouteTree />
-              </Suspense>
-            </PublicLayout>
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <PublicLayout>
-              <Suspense fallback={<PageLoadingFallback />}>
-                <PublicRouteTree />
-              </Suspense>
-            </PublicLayout>
-          }
-        />
-      </Routes>
+      <Suspense fallback={<ShellLoadingFallback />}>
+        <Routes>
+          <Route path="/install" element={<InstallWizardPage />} />
+          <Route path="/my-account/*" element={<CustomerPortalApp />} />
+          <Route path="/customer" element={<Navigate to="/my-account" replace />} />
+          <Route path={`${adminBasePath}/*`} element={<AdminApp />} />
+          <Route path="/bn/*" element={<StorefrontApp />} />
+          <Route path="/en/*" element={<StorefrontApp />} />
+          <Route path="*" element={<StorefrontApp />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }
@@ -243,13 +88,9 @@ export function App() {
     <ErrorBoundary>
       <LanguageProvider>
         <PublicSettingsProvider>
-          <AuthProvider>
-            <CartProvider>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-            </CartProvider>
-          </AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
         </PublicSettingsProvider>
       </LanguageProvider>
     </ErrorBoundary>

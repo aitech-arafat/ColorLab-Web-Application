@@ -28,6 +28,7 @@ import type {
   OrderSummaryView,
 } from '../../types/commerce';
 import { formatBdt, formatDisplayDate } from '../../utils/formatters';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 const ALL_19_ORDER_STATUSES = [
   'pending',
@@ -636,7 +637,7 @@ export function OrderManagementView() {
                   <div className="text-xs text-slate-600 mt-1">
                     {selectedOrder.customerId ? (
                       <Link
-                        to={`/admin/customers/${selectedOrder.customerId}`}
+                        to={resolveAdminUrl(`/customers/${selectedOrder.customerId}`)}
                         className="font-semibold text-[#142B4A] hover:text-[#F28C28] underline decoration-dotted"
                       >
                         {selectedOrder.customerNameSnapshot}
@@ -658,7 +659,7 @@ export function OrderManagementView() {
                     <button
                       type="button"
                       onClick={() =>
-                        navigate(`/admin/production?q=${encodeURIComponent(selectedOrder.orderNumber)}`)
+                        navigate(resolveAdminUrl(`/production?q=${encodeURIComponent(selectedOrder.orderNumber)}`))
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-[#F28C28] hover:text-white text-xs font-semibold text-[#142B4A] transition-colors cursor-pointer"
                     >
@@ -825,7 +826,7 @@ export function OrderManagementView() {
                           <button
                             type="button"
                             onClick={() =>
-                              navigate(`/admin/artwork?requestId=${item.artwork!.designRequestId}`)
+                              navigate(resolveAdminUrl(`/artwork?requestId=${item.artwork!.designRequestId}`))
                             }
                             className="px-2 py-1 rounded bg-[#FFF4E8] border border-[#F28C28]/40 text-[#142B4A] hover:bg-[#F28C28] hover:text-white font-semibold text-[11px] cursor-pointer"
                           >

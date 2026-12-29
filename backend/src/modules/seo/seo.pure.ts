@@ -47,6 +47,8 @@ export const DEFAULT_SITE_NAME_BN = 'কালারল্যাব প্রি
 
 export const PRIVATE_PATH_PREFIXES = [
   '/admin',
+  '/clp-admin',
+  '/my-account',
   '/customer',
   '/install',
   '/api',
@@ -67,6 +69,8 @@ export const REDIRECT_PROTECTED_PREFIXES = [
   '/api',
   '/install',
   '/admin',
+  '/clp-admin',
+  '/my-account',
   '/customer',
   '/assets',
   '/robots.txt',
@@ -1362,6 +1366,8 @@ export function buildRobotsTxt(params: {
     'User-agent: *',
     'Allow: /',
     'Disallow: /admin',
+    'Disallow: /clp-admin',
+    'Disallow: /my-account',
     'Disallow: /customer',
     'Disallow: /install',
     'Disallow: /api/',

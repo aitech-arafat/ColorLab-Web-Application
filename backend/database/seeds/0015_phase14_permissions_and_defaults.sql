@@ -44,12 +44,12 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- Least-privilege Role Grants across existing 11 roles
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'super_admin'
   AND p.module_key IN ('notification_management', 'reports', 'system_settings');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'admin'
   AND p.permission_key IN (
@@ -66,7 +66,7 @@ WHERE r.role_key = 'admin'
     'settings.manage_backups', 'settings.manage_integrations'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (
@@ -77,22 +77,22 @@ WHERE r.role_key = 'manager'
     'settings.view', 'settings.view_health'
   );
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'sales_executive'
   AND p.permission_key IN ('reports.view_sales', 'reports.view_customers', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'production_manager'
   AND p.permission_key IN ('reports.view_production', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'inventory_manager'
   AND p.permission_key IN ('reports.view_inventory', 'reports.manage_saved');
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'accountant'
   AND p.permission_key IN ('reports.view_executive', 'reports.view_sales', 'reports.view_delivery', 'reports.view_exports', 'reports.manage_saved');
@@ -351,9 +351,9 @@ INSERT INTO feature_flags (flag_key, is_enabled, description) VALUES
 ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
--- Update system_info version metadata cleanly
+-- Update system_info version metadata without regressing newer upgrades
 INSERT INTO system_info (info_key, info_value) VALUES
-  ('schema_version', '0028'),
-  ('blueprint_phase', 'Phase 14')
+  ('schema_version', '0029'),
+  ('blueprint_phase', 'Phase 16')
 ON DUPLICATE KEY UPDATE
   info_value = VALUES(info_value);

@@ -126,6 +126,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function AuthBridgeProvider({
+  value,
+  children,
+}: {
+  value: AuthContextValue;
+  children: React.ReactNode;
+}) {
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {

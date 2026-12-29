@@ -69,9 +69,16 @@ export function LoginPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const redirectParam = searchParams.get('redirect');
+  const safeRedirect =
+    redirectParam &&
+    redirectParam.startsWith('/') &&
+    !redirectParam.startsWith('//') &&
+    !redirectParam.includes('\\') &&
+    !/^[a-z][a-z0-9+.-]*:/i.test(redirectParam)
+      ? redirectParam
+      : null;
   const fromPath =
-    (redirectParam && redirectParam.startsWith('/') ? redirectParam : null) ??
-    (location.state as { from?: string } | null)?.from;
+    safeRedirect ?? (location.state as { from?: string } | null)?.from;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -88,14 +95,17 @@ export function LoginPage() {
       const data = await authApi.login(email.trim(), password);
       setUser(data.user);
 
-      if (fromPath && fromPath !== '/login') {
+      if (
+        fromPath &&
+        fromPath.startsWith('/') &&
+        !fromPath.startsWith('//') &&
+        fromPath !== '/login'
+      ) {
         navigate(fromPath, { replace: true });
         return;
       }
 
-      const isOnlyCustomer =
-        data.user.roles.length === 1 && data.user.roles[0] === 'customer';
-      navigate(isOnlyCustomer ? '/customer' : '/admin', { replace: true });
+      navigate('/my-account', { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);

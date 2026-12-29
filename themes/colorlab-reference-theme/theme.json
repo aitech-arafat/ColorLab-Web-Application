@@ -1,0 +1,116 @@
+{
+  "manifestVersion": "2.0",
+  "id": "colorlab-reference-theme",
+  "slug": "colorlab-reference-theme",
+  "name": "ColorLab Slate Reference (Non-Production)",
+  "displayName": {
+    "en": "ColorLab Slate Reference",
+    "bn": "কালারল্যাব স্লেট রেফারেন্স"
+  },
+  "description": "Isolated non-production child reference theme demonstrating inheritance from colorlab-classic, token overrides, typography, component variants, and scoped CSS.",
+  "descriptionBn": "colorlab-classic থেকে ইনহেরিট্যান্স, টোকেন ওভাররাইড, কম্পোনেন্ট ভ্যারিয়েন্ট ও নিরাপদ কাস্টম সিএসএস প্রদর্শনের জন্য নন-প্রোডাকশন রেফারেন্স চাইল্ড থিম।",
+  "author": "ColorLab Printers",
+  "version": "1.0.0",
+  "classification": "child",
+  "surface": "storefront",
+  "bundled": false,
+  "uninstallable": true,
+  "supportsLanguages": ["en", "bn"],
+  "supportsRtl": false,
+  "compatibility": {
+    "extensionApiVersion": "1.0.0",
+    "minCoreVersion": "2.0.0-alpha.1",
+    "minNodeVersion": "20.0.0",
+    "schemaVersion": "0031"
+  },
+  "parentTheme": {
+    "id": "colorlab-classic",
+    "versionRange": ">=2.0.0-alpha.1"
+  },
+  "moduleDependencies": {
+    "required": [],
+    "optional": [
+      { "id": "product_management", "versionRange": ">=1.0.0", "optional": true }
+    ]
+  },
+  "templates": ["homepage", "product_card", "product_details"],
+  "layoutSlots": ["announcement_bar", "header", "main_content", "product_grid", "footer"],
+  "componentVariants": {
+    "button": "soft",
+    "product_card": "showcase",
+    "attribute_selector": "swatches",
+    "promo_banner": "card"
+  },
+  "tokens": {
+    "colors": {
+      "primary": "#0F3D5E",
+      "secondary": "#0A2A42",
+      "accent": "#0EA5A4",
+      "background": "#F4F7F9",
+      "surface": "#FFFFFF"
+    },
+    "components": {
+      "borderRadius": "16px",
+      "shadowLevel": "elevated",
+      "buttonStyle": "soft",
+      "cardStyle": "elevated"
+    }
+  },
+  "settingsSchema": [
+    {
+      "key": "color_primary",
+      "section": "colors",
+      "type": "color",
+      "label": { "en": "Slate Primary Color", "bn": "স্লেট প্রধান রঙ" },
+      "defaultValue": "#0F3D5E",
+      "tokenVar": "colors.primary"
+    },
+    {
+      "key": "color_accent",
+      "section": "colors",
+      "type": "color",
+      "label": { "en": "Teal Accent Color", "bn": "টিল অ্যাকসেন্ট রঙ" },
+      "defaultValue": "#0EA5A4",
+      "tokenVar": "colors.accent"
+    },
+    {
+      "key": "custom_css",
+      "section": "custom_css",
+      "type": "css",
+      "label": { "en": "Additional Scoped CSS", "bn": "অতিরিক্ত স্কোপড সিএসএস" },
+      "maxLength": 16384,
+      "defaultValue": ""
+    }
+  ],
+  "settingsNamespace": "theme_colorlab_reference",
+  "assetsNamespace": "colorlab-reference-theme",
+  "assets": [
+    "tokens/defaults.json",
+    "locales/en.json",
+    "locales/bn.json",
+    "styles/theme.css",
+    "preview/screenshot.svg"
+  ],
+  "locales": {
+    "en": "locales/en.json",
+    "bn": "locales/bn.json"
+  },
+  "previewImage": "preview/screenshot.svg",
+  "runtime": {
+    "strategy": "declarative_tokens",
+    "requiresRebuild": false,
+    "requiresRestart": false
+  },
+  "integrity": {
+    "signatureAlgorithm": "ed25519",
+    "publisherId": "colorlab-printers-internal"
+  },
+  "update": {
+    "providerId": "colorlab-reference",
+    "channel": "prerelease",
+    "rollbackSupported": true,
+    "requiresBackup": false
+  },
+  "dataRetentionPolicy": "retain_customizations",
+  "changelogSummary": "Reference child theme verifying Phase 19 inheritance and token overrides."
+}

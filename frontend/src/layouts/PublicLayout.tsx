@@ -97,11 +97,6 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const isCustomerOnly = Boolean(
-    user && user.roles.length === 1 && user.roles[0] === 'customer',
-  );
-  const hasStaffRole = Boolean(user && !isCustomerOnly);
-
   const toggleLanguage = () => {
     setLanguage(language === 'en' ? 'bn' : 'en');
   };
@@ -289,21 +284,12 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                     <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
                   </div>
                   <Link
-                    to="/customer"
+                    to="/my-account"
                     role="menuitem"
                     className="block px-4 py-2.5 text-sm text-[#142B4A] hover:bg-slate-50"
                   >
                     {t.nav.customerPortal}
                   </Link>
-                  {hasStaffRole && (
-                    <Link
-                      to="/admin"
-                      role="menuitem"
-                      className="block px-4 py-2.5 text-sm text-[#142B4A] hover:bg-slate-50"
-                    >
-                      {t.nav.adminErp}
-                    </Link>
-                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -476,7 +462,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center gap-4 text-xs text-slate-600">
               <Link
-                to="/customer"
+                to="/my-account"
                 className="hover:text-[#142B4A] font-medium whitespace-nowrap"
               >
                 {t.nav.orderTracking}
@@ -576,19 +562,11 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                     <div className="text-slate-500 truncate">{user.email}</div>
                   </div>
                   <Link
-                    to="/customer"
+                    to="/my-account"
                     className="min-h-[44px] flex items-center px-3 py-2 rounded-lg text-sm font-semibold text-[#142B4A] hover:bg-slate-100"
                   >
                     {t.nav.customerPortal}
                   </Link>
-                  {hasStaffRole && (
-                    <Link
-                      to="/admin"
-                      className="min-h-[44px] flex items-center px-3 py-2 rounded-lg text-sm font-semibold text-[#142B4A] hover:bg-slate-100"
-                    >
-                      {t.nav.adminErp}
-                    </Link>
-                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -889,12 +867,8 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                 </Link>
               </li>
               <li className="pt-2 border-t border-white/10 flex flex-wrap gap-3 text-xs">
-                <Link to="/customer" className="text-slate-300 hover:text-[#F28C28]">
+                <Link to="/my-account" className="text-slate-300 hover:text-[#F28C28]">
                   {t.nav.customerPortal}
-                </Link>
-                <span className="text-slate-500">·</span>
-                <Link to="/admin" className="text-slate-300 hover:text-[#F28C28]">
-                  {t.nav.adminErp}
                 </Link>
               </li>
             </ul>

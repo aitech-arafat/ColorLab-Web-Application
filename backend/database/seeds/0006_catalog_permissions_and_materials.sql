@@ -68,8 +68,7 @@ ON DUPLICATE KEY UPDATE
   label_bn = VALUES(label_bn),
   placeholder_en = VALUES(placeholder_en),
   placeholder_bn = VALUES(placeholder_bn),
-  sort_order = VALUES(sort_order),
-  is_active = VALUES(is_active);
+  sort_order = VALUES(sort_order);
 
 -- Reusable Printing Paper Types (Configuration Definitions Only — Zero Fake Rates)
 INSERT INTO paper_types (code, name_en, name_bn, description, is_active) VALUES
@@ -83,8 +82,7 @@ INSERT INTO paper_types (code, name_en, name_bn, description, is_active) VALUES
 ON DUPLICATE KEY UPDATE
   name_en = VALUES(name_en),
   name_bn = VALUES(name_bn),
-  description = VALUES(description),
-  is_active = VALUES(is_active);
+  description = VALUES(description);
 
 -- Reusable Printing Finishing Options (Configuration Definitions Only — Zero Fake Rates)
 INSERT INTO finishing_options (code, category, name_en, name_bn, is_active) VALUES
@@ -103,5 +101,4 @@ INSERT INTO finishing_options (code, category, name_en, name_bn, is_active) VALU
 ON DUPLICATE KEY UPDATE
   category = VALUES(category),
   name_en = VALUES(name_en),
-  name_bn = VALUES(name_bn),
-  is_active = VALUES(is_active);
+  name_bn = VALUES(name_bn);

@@ -37,6 +37,7 @@ import type {
   OrderActivityResponse,
   QuotationSummaryResponse,
 } from '../../types/erp';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 export function ErpDashboardView() {
   const { language } = useLanguage();
@@ -222,7 +223,7 @@ export function ErpDashboardView() {
                     : `Today: ${overview.orders.ordersTodayDhaka} · Pending confirm: ${overview.orders.awaitingConfirmationCurrent}`
                 }
                 icon={ClipboardList}
-                onClick={() => navigate('/admin/orders')}
+                onClick={() => navigate(resolveAdminUrl('/orders'))}
               />
             ) : null}
 
@@ -240,7 +241,7 @@ export function ErpDashboardView() {
                       }`
                 }
                 icon={FileSpreadsheet}
-                onClick={() => navigate('/admin/quotations')}
+                onClick={() => navigate(resolveAdminUrl('/quotations'))}
               />
             ) : null}
 
@@ -258,7 +259,7 @@ export function ErpDashboardView() {
                     : `Production ready: ${overview.artwork.productionReadyCurrent} · Review: ${overview.artwork.awaitingReviewCurrent}`
                 }
                 icon={FileCheck2}
-                onClick={() => navigate('/admin/artwork')}
+                onClick={() => navigate(resolveAdminUrl('/artwork'))}
               />
             ) : null}
 
@@ -273,7 +274,7 @@ export function ErpDashboardView() {
                     : `Active directory: ${overview.customers.activeCustomers} of ${overview.customers.totalCustomers}`
                 }
                 icon={Users}
-                onClick={() => navigate('/admin/customers')}
+                onClick={() => navigate(resolveAdminUrl('/customers'))}
               />
             ) : null}
 
@@ -287,7 +288,7 @@ export function ErpDashboardView() {
                     : `Hold: ${overview.production.onHoldCurrent} · QC queue: ${overview.production.awaitingQcCurrent} · Handover ready: ${overview.production.handoverReadyCurrent}`
                 }
                 icon={Wrench}
-                onClick={() => navigate('/admin/production')}
+                onClick={() => navigate(resolveAdminUrl('/production'))}
               />
             ) : null}
 
@@ -309,7 +310,7 @@ export function ErpDashboardView() {
                       }`
                 }
                 icon={Boxes}
-                onClick={() => navigate('/admin/inventory')}
+                onClick={() => navigate(resolveAdminUrl('/inventory'))}
               />
             ) : null}
 
@@ -323,7 +324,7 @@ export function ErpDashboardView() {
                     : `Pending PO approval: ${overview.purchases.pendingApprovalPos} · Match issues: ${overview.purchases.discrepancyInvoices}`
                 }
                 icon={ShoppingCart}
-                onClick={() => navigate('/admin/purchases')}
+                onClick={() => navigate(resolveAdminUrl('/purchases'))}
               />
             ) : null}
           </div>
@@ -345,7 +346,7 @@ export function ErpDashboardView() {
                         : 'Open prospect & repeat leads'
                   }
                   icon={ShoppingBag}
-                  onClick={() => navigate('/admin/crm')}
+                  onClick={() => navigate(resolveAdminUrl('/crm'))}
                 />
                 <KpiMetricCard
                   label={isBn ? 'বিলম্বিত ফলো-আপ' : 'Overdue Follow-ups'}
@@ -356,7 +357,7 @@ export function ErpDashboardView() {
                       : `Pending: ${overview.crm.pendingFollowUpsCurrent} · Open issues: ${overview.crm.openServiceIssuesCurrent}`
                   }
                   icon={Clock}
-                  onClick={() => navigate('/admin/crm')}
+                  onClick={() => navigate(resolveAdminUrl('/crm'))}
                 />
               </>
             ) : null}
@@ -487,7 +488,7 @@ export function ErpDashboardView() {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => navigate('/admin/orders')}
+                  onClick={() => navigate(resolveAdminUrl('/orders'))}
                   className="text-xs font-semibold text-[#F28C28] hover:underline cursor-pointer"
                 >
                   {isBn ? 'অর্ডার খুলুন' : 'Orders'}
@@ -516,7 +517,7 @@ export function ErpDashboardView() {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => navigate('/admin/quotations')}
+                  onClick={() => navigate(resolveAdminUrl('/quotations'))}
                   className="text-xs font-semibold text-[#F28C28] hover:underline cursor-pointer"
                 >
                   {isBn ? 'কোটেশন খুলুন' : 'Quotations'}
@@ -545,7 +546,7 @@ export function ErpDashboardView() {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => navigate('/admin/artwork')}
+                  onClick={() => navigate(resolveAdminUrl('/artwork'))}
                   className="text-xs font-semibold text-[#F28C28] hover:underline cursor-pointer"
                 >
                   {isBn ? 'আর্টওয়ার্ক খুলুন' : 'Artwork'}
@@ -587,7 +588,7 @@ export function ErpDashboardView() {
                     titleBn: 'প্রোডাকশন ব্যবস্থাপনা',
                     phase: 'Phase 10',
                     active: true,
-                    route: '/admin/production',
+                    route: resolveAdminUrl('/production'),
                     item: overview.futureModules.productionManagement,
                   },
                   {
@@ -596,7 +597,7 @@ export function ErpDashboardView() {
                     titleBn: 'ইনভেন্টরি ও ক্রয়',
                     phase: 'Phase 11',
                     active: true,
-                    route: '/admin/inventory',
+                    route: resolveAdminUrl('/inventory'),
                     item: overview.futureModules.inventoryManagement,
                   },
                   {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../app/LanguageContext';
+import { isAdminPath, isCustomerPortalPath } from '../applications/shared/adminPath';
 import { VERIFIED_BUSINESS_PROFILE } from '../config/business';
 
 interface SeoHeadProps {
@@ -69,8 +70,9 @@ const SERVER_ENFORCED_NOINDEX = (() => {
     p === '/checkout' ||
     p === '/install' ||
     p.startsWith('/admin') ||
-    p.startsWith('/customer');
-  if (isPrivateClient) return false;
+    isAdminPath(p) ||
+    isCustomerPortalPath(p);
+  if (isPrivateClient) return true;
   const robots = document.head.querySelector('meta[name="robots"]')?.getAttribute('content') || '';
   return robots.toLowerCase().includes('noindex');
 })();

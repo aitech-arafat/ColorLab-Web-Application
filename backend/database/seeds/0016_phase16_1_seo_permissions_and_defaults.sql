@@ -28,12 +28,12 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 -- Role Grants: Super Admin & Admin get full SEO control; Manager gets read/metadata/audit/redirects
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key IN ('super_admin', 'admin')
   AND p.permission_key LIKE 'seo.%';
 
-INSERT IGNORE INTO role_permissions (role_id, permission_id)
+INSERT IGNORE INTO permission_role (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.role_key = 'manager'
   AND p.permission_key IN (

@@ -25,6 +25,7 @@ import {
   getJobStatusBadgeClass,
   getPriorityBadgeClass,
 } from './ProductionHelpers';
+import { resolveAdminUrl } from '../../../applications/shared/adminPath';
 
 type DetailSubTab =
   | 'tasks'
@@ -928,7 +929,7 @@ export function ProductionJobDetailDrawer({
                 </p>
               </div>
               <a
-                href="/admin/inventory?tab=production"
+                href={resolveAdminUrl('/inventory?tab=production')}
                 className="px-3 py-1.5 rounded-lg bg-[#142B4A] hover:bg-[#F28C28] text-white font-semibold transition-colors"
               >
                 {isBn ? 'ইনভেন্টরিতে ইস্যু করুন' : 'Open Inventory Issue Queue'}

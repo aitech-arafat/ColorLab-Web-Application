@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { executeStatement, queryRows } from '../../config/database.js';
 import { env, isDatabaseConfigured } from '../../config/env.js';
+import {
+  isAdminRoutePath,
+  isCustomerPortalRoutePath,
+} from '../../core/configuration/adminPath.js';
 import { inspectInstallState } from '../../config/installState.js';
 import { AppError } from '../../errors/AppError.js';
 import { buildCsvDocument, buildXlsxBuffer } from '../reports/reports.pure.js';
@@ -473,8 +477,12 @@ export class SeoService {
     const verification = buildVerificationMeta(integrations);
     const baseLinks = isBn ? DEFAULT_CRAWLABLE_LINKS_BN : DEFAULT_CRAWLABLE_LINKS_EN;
 
-    // 1. Private routes: strictly noindex, nofollow
-    if (isPrivatePath(parsed.basePath)) {
+    // 1. Private routes (including configurable ADMIN_BASE_PATH & /my-account): strictly noindex, nofollow
+    if (
+      isPrivatePath(parsed.basePath) ||
+      isAdminRoutePath(parsed.basePath, env.ADMIN_BASE_PATH) ||
+      isCustomerPortalRoutePath(parsed.basePath)
+    ) {
       const canonical = resolveCanonicalUrl({ origin, path: parsed.basePath });
       return {
         path: parsed.basePath,

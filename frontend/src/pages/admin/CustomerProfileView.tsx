@@ -47,6 +47,7 @@ import type {
   CustomerSpecialPricingView,
   CustomerTimelineEntry,
 } from '../../types/erp';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 type ProfileTab =
   | 'overview'
@@ -589,7 +590,7 @@ export function CustomerProfileView() {
       <div className="space-y-4">
         <button
           type="button"
-          onClick={() => navigate('/admin/customers')}
+          onClick={() => navigate(resolveAdminUrl('/customers'))}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#142B4A] hover:underline cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Customer Directory
@@ -621,7 +622,7 @@ export function CustomerProfileView() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigate('/admin/customers')}
+            onClick={() => navigate(resolveAdminUrl('/customers'))}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#142B4A] cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1069,7 +1070,7 @@ export function CustomerProfileView() {
                     key={String(o.id)}
                     type="button"
                     onClick={() =>
-                      navigate(`/admin/orders?q=${encodeURIComponent(String(o.orderNumber || o.order_number || ''))}`)
+                      navigate(resolveAdminUrl(`/orders?q=${encodeURIComponent(String(o.orderNumber || o.order_number || ''))}`))
                     }
                     className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-[#F28C28] flex items-center justify-between cursor-pointer"
                   >
@@ -1106,7 +1107,7 @@ export function CustomerProfileView() {
                     key={String(q.id)}
                     type="button"
                     onClick={() =>
-                      navigate(`/admin/quotations?q=${encodeURIComponent(String(q.quoteNumber || q.quote_number || ''))}`)
+                      navigate(resolveAdminUrl(`/quotations?q=${encodeURIComponent(String(q.quoteNumber || q.quote_number || ''))}`))
                     }
                     className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-[#F28C28] flex items-center justify-between cursor-pointer"
                   >
@@ -1139,7 +1140,7 @@ export function CustomerProfileView() {
                   <button
                     key={String(a.id)}
                     type="button"
-                    onClick={() => navigate(`/admin/artwork?requestId=${String(a.id)}`)}
+                    onClick={() => navigate(resolveAdminUrl(`/artwork?requestId=${String(a.id)}`))}
                     className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-[#F28C28] flex items-center justify-between cursor-pointer"
                   >
                     <div>

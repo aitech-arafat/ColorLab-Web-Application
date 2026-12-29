@@ -118,11 +118,10 @@ INSERT INTO currency_settings (currency_code, currency_name, symbol, decimal_pla
   ('BDT', 'Bangladeshi Taka', '৳', 2, 1)
 ON DUPLICATE KEY UPDATE currency_name = VALUES(currency_name), symbol = VALUES(symbol);
 
-INSERT INTO invoice_settings (id, invoice_prefix, footer_note_en, footer_note_bn, show_business_logo, default_due_days) VALUES
-  (1, 'INV-', 'Thank you for printing with ColorLab Printers.', 'ColorLab Printers-এর সাথে থাকার জন্য ধন্যবাদ।', 1, 0)
-ON DUPLICATE KEY UPDATE invoice_prefix = VALUES(invoice_prefix);
+INSERT IGNORE INTO invoice_settings (id, invoice_prefix, footer_note_en, footer_note_bn, show_business_logo, default_due_days) VALUES
+  (1, 'INV-', 'Thank you for printing with ColorLab Printers.', 'ColorLab Printers-এর সাথে থাকার জন্য ধন্যবাদ।', 1, 0);
 
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('order', 'ORD-', 2026, 0, 6),
   ('quote', 'QT-', 2026, 0, 6),
   ('invoice', 'INV-', 2026, 0, 6),
@@ -134,8 +133,7 @@ INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number,
   ('shipment', 'SHP-', 2026, 0, 6),
   ('stock_movement', 'STK-', 2026, 0, 6),
   ('expense', 'EXP-', 2026, 0, 6),
-  ('income', 'INC-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('income', 'INC-', 2026, 0, 6);
 
 INSERT INTO feature_flags (flag_key, is_enabled, description) VALUES
   ('guest_checkout_enabled', 0, 'Allow guest checkout when explicitly enabled by administrator'),
@@ -154,10 +152,9 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('localization', 'currency_symbol', '৳', 'string', 1),
   ('localization', 'default_timezone', 'Asia/Dhaka', 'string', 1),
   ('localization', 'storage_timezone', 'UTC', 'string', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);
 
-INSERT INTO system_info (info_key, info_value) VALUES
+INSERT IGNORE INTO system_info (info_key, info_value) VALUES
   ('app_name', 'ColorLab Printers'),
-  ('schema_version', '0017'),
-  ('blueprint_phase', 'Phase 02')
-ON DUPLICATE KEY UPDATE info_value = VALUES(info_value);
+  ('schema_version', '0029'),
+  ('blueprint_phase', 'Phase 16');

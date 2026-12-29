@@ -26,6 +26,7 @@ import type {
   QuotationSummaryView,
 } from '../../types/commerce';
 import { formatBdt, formatDisplayDate } from '../../utils/formatters';
+import { resolveAdminUrl } from '../../applications/shared/adminPath';
 
 interface QuoteItemDraft {
   productId: number | null;
@@ -203,7 +204,7 @@ export function QuotationManagementView() {
   const handleCalculateItemViaEngine = async (idx: number) => {
     const item = qItems[idx];
     if (!item.productId) {
-      setActionError('Select a catalog product first to calculate using Phase 06 engine.');
+      setActionError('Select a catalog product first to calculate using the pricing engine.');
       return;
     }
     setActionError(null);
@@ -226,12 +227,12 @@ export function QuotationManagementView() {
       };
       setQItems(copy);
       setActionNotice(
-        `Calculated Phase 06 unit rate: ${formatBdt(res.unitPrice)} (Total: ${formatBdt(
+        `Calculated unit rate: ${formatBdt(res.unitPrice)} (Total: ${formatBdt(
           res.estimatedTotal,
         )})`,
       );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Phase 06 pricing calculation failed.');
+      setActionError(err instanceof Error ? err.message : 'Pricing calculation failed.');
     }
   };
 
@@ -363,7 +364,7 @@ export function QuotationManagementView() {
           <p className="text-sm text-slate-600 mt-0.5">
             {isBn
               ? `মোট ${total}টি কোটেশন — প্রাইসিং, ভার্সনিং ও অর্ডার রূপান্তর`
-              : `Review ${total} custom print inquiries, calculate prices via Phase 06 rules, publish versions, and convert approved quotes.`}
+              : `Review ${total} custom print inquiries, calculate prices via pricing rules, publish versions, and convert approved quotes.`}
           </p>
         </div>
 
@@ -486,7 +487,7 @@ export function QuotationManagementView() {
                   <p className="text-slate-600 mt-1">
                     {selectedQuote.customerId ? (
                       <Link
-                        to={`/admin/customers/${selectedQuote.customerId}`}
+                        to={resolveAdminUrl(`/customers/${selectedQuote.customerId}`)}
                         className="font-semibold text-[#142B4A] hover:text-[#F28C28] underline decoration-dotted"
                       >
                         {selectedQuote.contactName}
@@ -749,7 +750,7 @@ export function QuotationManagementView() {
                             type="button"
                             onClick={() => void handleCalculateItemViaEngine(idx)}
                             className="h-8 px-2.5 rounded bg-[#142B4A] text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            title="Calculate via Phase 06 Engine"
+                            title="Calculate via Pricing Engine"
                           >
                             <Calculator className="w-3.5 h-3.5" />
                             <span>Calc</span>

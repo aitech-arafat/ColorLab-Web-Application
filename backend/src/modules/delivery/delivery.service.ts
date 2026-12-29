@@ -250,7 +250,7 @@ export class DeliveryService {
       ),
       query<RowDataPacket[]>(
         `SELECT COUNT(DISTINCT ur.user_id) AS cnt
-         FROM user_roles ur
+         FROM role_user ur
          JOIN roles r ON r.id = ur.role_id
          JOIN users u ON u.id = ur.user_id
          WHERE r.role_key = 'delivery_staff' AND u.status = 'active'`,
@@ -850,7 +850,7 @@ export class DeliveryService {
               (SELECT COUNT(*) FROM shipments s WHERE s.assigned_staff_id = u.id AND s.status_key = 'delivered') AS delivered_shipments,
               (SELECT COALESCE(SUM(c.collected_amount), 0) FROM cod_collections c WHERE c.collected_by_user_id = u.id AND c.custody_type = 'delivery_staff' AND c.verification_status = 'verified') AS pending_cod_amount
        FROM users u
-       JOIN user_roles ur ON ur.user_id = u.id
+       JOIN role_user ur ON ur.user_id = u.id
        JOIN roles r ON r.id = ur.role_id
        WHERE r.role_key = 'delivery_staff' AND u.status = 'active'
        ORDER BY u.full_name ASC`,
@@ -1581,7 +1581,7 @@ export class DeliveryService {
       if (assignedStaffId !== null) {
         const staffRows = await queryWithConnection<RowDataPacket[]>(
           conn,
-          `SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+          `SELECT u.id FROM users u JOIN role_user ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
            WHERE u.id = ? AND u.status = 'active' AND r.role_key = 'delivery_staff' LIMIT 1`,
           [assignedStaffId],
         );

@@ -1,0 +1,4 @@
+/* Scoped reference styles for ColorLab Slate Reference Theme */
+.clp-ref-accent {
+  border-color: var(--clp-color-accent);
+}

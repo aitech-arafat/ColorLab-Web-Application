@@ -58,8 +58,8 @@ describe('ColorLab Printers — Phase 15 Secure Browser Installation Wizard', ()
     expect(res.body.success).toBe(true);
     expect(res.body.data.installed).toBe(false);
     expect(res.body.data.setupSecretConfigured).toBe(true);
-    expect(res.body.data.migrationFilesCount).toBe(29);
-    expect(res.body.data.seedFilesCount).toBe(16);
+    expect(res.body.data.migrationFilesCount).toBe(32);
+    expect(res.body.data.seedFilesCount).toBe(19);
     const json = JSON.stringify(res.body.data);
     expect(json).not.toContain(testSecret);
     expect(json).not.toContain('DB_PASSWORD');

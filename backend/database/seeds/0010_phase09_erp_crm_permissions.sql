@@ -107,17 +107,16 @@ ON DUPLICATE KEY UPDATE
   base_type = VALUES(base_type);
 
 -- Document sequence keys for customer codes, inquiries & service issues
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('customer', 'CLP-CUS-', 2026, 0, 6),
   ('inquiry', 'CLP-INQ-', 2026, 0, 6),
-  ('service_issue', 'CLP-TKT-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('service_issue', 'CLP-TKT-', 2026, 0, 6);
 
--- Configurable Phase 09 ERP & Customer Management settings
+-- Configurable Phase 09 ERP & Customer Management settings (preserves customized values)
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('customers', 'customer_code_prefix', 'CLP-CUS-', 'string', 0),
   ('customers', 'inquiry_number_prefix', 'CLP-INQ-', 'string', 0),
   ('customers', 'service_issue_prefix', 'CLP-TKT-', 'string', 0),
   ('customers', 'customer_document_max_bytes', '10485760', 'number', 0),
   ('customers', 'customer_import_max_rows', '500', 'number', 0)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);

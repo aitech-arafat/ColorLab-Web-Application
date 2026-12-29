@@ -70,11 +70,10 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.permission_key IN (
   'orders.cancel_request', 'quotations.view_own', 'quotations.create', 'quotations.convert'
 ) WHERE r.role_key = 'customer';
 
--- Update configurable sequence prefixes to ColorLab standard (CLP-ORD- / CLP-QTN-)
-INSERT INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
+-- Seed configurable sequence prefixes to ColorLab standard (CLP-ORD- / CLP-QTN-) without overwriting custom prefixes
+INSERT IGNORE INTO document_sequences (sequence_key, prefix, current_year, last_number, padding_length) VALUES
   ('order', 'CLP-ORD-', 2026, 0, 6),
-  ('quote', 'CLP-QTN-', 2026, 0, 6)
-ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
+  ('quote', 'CLP-QTN-', 2026, 0, 6);
 
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_public) VALUES
   ('orders', 'order_number_prefix', 'CLP-ORD-', 'string', 0),
@@ -83,4 +82,4 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, is_
   ('orders', 'quote_default_validity_days', '15', 'number', 0),
   ('orders', 'default_advance_payment_type', 'none', 'string', 1),
   ('orders', 'default_advance_payment_value', '0.00', 'number', 1)
-ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+ON DUPLICATE KEY UPDATE setting_group = VALUES(setting_group);

@@ -1,0 +1,102 @@
+{
+  "manifestVersion": "2.0",
+  "id": "colorlab-classic",
+  "slug": "colorlab-classic",
+  "name": "ColorLab Classic",
+  "displayName": {
+    "en": "ColorLab Classic",
+    "bn": "কালারল্যাব ক্লাসিক"
+  },
+  "description": "Protected default storefront theme for ColorLab Printers preserving the approved bilingual Navy (#142B4A) and Amber (#F28C28) visual identity.",
+  "descriptionBn": "কালারল্যাব প্রিন্টার্সের অনুমোদিত দ্বিভাষিক নেভি (#142B4A) ও অ্যাম্বার (#F28C28) ডিজাইন সংরক্ষণকারী সুরক্ষিত ডিফল্ট স্টোরফ্রন্ট থিম।",
+  "author": "ColorLab Printers",
+  "version": "2.0.0-alpha.1",
+  "classification": "protected_fallback",
+  "surface": "storefront",
+  "bundled": true,
+  "uninstallable": false,
+  "supportsLanguages": ["en", "bn"],
+  "supportsRtl": false,
+  "compatibility": {
+    "extensionApiVersion": "1.0.0",
+    "minCoreVersion": "2.0.0-alpha.1",
+    "minNodeVersion": "20.0.0",
+    "schemaVersion": "0031"
+  },
+  "moduleDependencies": {
+    "required": [],
+    "optional": [
+      { "id": "product_management", "versionRange": ">=1.0.0", "optional": true },
+      { "id": "pricing_engine", "versionRange": ">=1.0.0", "optional": true },
+      { "id": "shopping_cart", "versionRange": ">=1.0.0", "optional": true },
+      { "id": "seo_management", "versionRange": ">=1.0.0", "optional": true }
+    ]
+  },
+  "templates": [
+    "homepage", "shop", "product_archive", "product_category", "product_search",
+    "product_details", "cart", "checkout", "customer_auth", "cms_page",
+    "printing_services", "order_tracking", "faq", "contact", "not_found", "maintenance"
+  ],
+  "layoutSlots": [
+    "announcement_bar", "header", "primary_nav", "mega_menu", "search_area",
+    "main_content", "sidebar", "promotional_sections", "product_grid", "footer",
+    "mobile_nav", "floating_cart_actions"
+  ],
+  "componentVariants": {
+    "button": "solid",
+    "input": "bordered",
+    "product_card": "classic",
+    "category_card": "classic",
+    "price_display": "inline",
+    "product_gallery": "thumbnails_bottom",
+    "attribute_selector": "pills",
+    "quantity_selector": "stepper",
+    "promo_banner": "split",
+    "breadcrumbs": "slash",
+    "pagination": "numbered",
+    "empty_state": "centered",
+    "loading_state": "skeleton",
+    "error_state": "inline"
+  },
+  "tokens": {
+    "colors": {
+      "primary": "#142B4A",
+      "secondary": "#0F213A",
+      "accent": "#F28C28",
+      "background": "#F7F8FA",
+      "surface": "#FFFFFF",
+      "text": "#142B4A",
+      "textMuted": "#475569",
+      "border": "#E2E8F0",
+      "success": "#047857",
+      "warning": "#B45309",
+      "error": "#B91C1C"
+    }
+  },
+  "settingsSchema": [],
+  "settingsNamespace": "theme_colorlab_classic",
+  "assetsNamespace": "colorlab-classic",
+  "assets": ["tokens/defaults.json", "locales/en.json", "locales/bn.json", "preview/screenshot.svg"],
+  "locales": {
+    "en": "locales/en.json",
+    "bn": "locales/bn.json"
+  },
+  "previewImage": "preview/screenshot.svg",
+  "runtime": {
+    "strategy": "declarative_tokens",
+    "requiresRebuild": false,
+    "requiresRestart": false
+  },
+  "integrity": {
+    "signatureAlgorithm": "none",
+    "publisherId": "colorlab-printers-core"
+  },
+  "update": {
+    "providerId": "colorlab-core",
+    "channel": "prerelease",
+    "rollbackSupported": true,
+    "requiresBackup": false
+  },
+  "dataRetentionPolicy": "retain_all",
+  "changelogSummary": "Initial Phase 19 registration of ColorLab Classic as protected fallback theme."
+}

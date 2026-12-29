@@ -1,4 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
+import { env } from '../../config/env.js';
+import {
+  isAdminRoutePath,
+  isCustomerPortalRoutePath,
+} from '../../core/configuration/adminPath.js';
 import { escapeHtml, isPrivatePath, serializeJsonLdSafe } from './seo.pure.js';
 import { seoService, type ResolvedSeoPayload } from './seo.service.js';
 
@@ -119,6 +124,35 @@ export function injectSeoIntoHtmlTemplate(templateHtml: string, seo: ResolvedSeo
 }
 
 /**
+ * Injects the server-configured admin base path into the HTML response.
+ * SECURITY: Must ONLY be called when the request path already matches ADMIN_BASE_PATH
+ * so hidden custom admin paths are never leaked to public storefront visitors.
+ */
+export function injectAdminBasePathMeta(templateHtml: string, adminBasePath: string): string {
+  const safeValue = escapeHtml(adminBasePath);
+  const tag = `<meta name="clp-admin-base" content="${safeValue}" />`;
+  const cleaned = templateHtml.replace(/<meta\s+name="clp-admin-base"[^>]*\/?>/gi, '');
+  return cleaned.replace(/<\/head>/i, `    ${tag}\n  </head>`);
+}
+
+/**
+ * Injects validated theme CSS custom properties and scoped Custom CSS into the
+ * initial storefront HTML so the first paint has zero theme flash.
+ * Guards strictly against closing </style> tag breakouts.
+ */
+export function injectThemeStyleIntoHtml(
+  templateHtml: string,
+  styleBlockCss: string,
+  themeId: string,
+): string {
+  const safeThemeId = escapeHtml(themeId);
+  const safeCss = String(styleBlockCss || '').replace(/<\/\s*style/gi, '');
+  const styleTag = `<style id="clp-theme-tokens" data-clp-theme="${safeThemeId}">\n${safeCss}\n</style>`;
+  const cleaned = templateHtml.replace(/<style\s+id="clp-theme-tokens"[^>]*>[\s\S]*?<\/style>/gi, '');
+  return cleaned.replace(/<\/head>/i, `    ${styleTag}\n  </head>`);
+}
+
+/**
  * Express middleware that applies persistent 301/302 internal redirects before SPA fallback.
  * Never intercepts /api/*, /install, /admin/*, /customer/*, /assets/*, /robots.txt, or /sitemap*.
  */
@@ -133,7 +167,9 @@ export async function seoRedirectMiddleware(req: Request, res: Response, next: N
     reqPath.startsWith('/assets/') ||
     reqPath === '/robots.txt' ||
     reqPath.startsWith('/sitemap') ||
-    isPrivatePath(reqPath)
+    isPrivatePath(reqPath) ||
+    isAdminRoutePath(reqPath, env.ADMIN_BASE_PATH) ||
+    isCustomerPortalRoutePath(reqPath)
   ) {
     next();
     return;

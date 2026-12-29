@@ -40,8 +40,19 @@ export function HomePage() {
       setFeaturedError(false);
 
       fetchPublicProducts({ featured: true, limit: 8, lang: language, signal })
-        .then((res) => {
+        .then(async (res) => {
           setCatalogReady(res.data.catalogReady);
+          if (res.data.catalogReady && res.data.items.length === 0) {
+            const fallbackRes = await fetchPublicProducts({
+              featured: false,
+              limit: 8,
+              lang: language,
+              signal,
+            });
+            setCatalogReady(fallbackRes.data.catalogReady);
+            setFeaturedProducts(fallbackRes.data.items);
+            return;
+          }
           setFeaturedProducts(res.data.items);
         })
         .catch((err) => {
